@@ -2,8 +2,8 @@
 # Pin the source of the shared engine independently of CLI release assets.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-commit=6a90df262447c11c8d1888847182393d13568ec6860ec5c2f179169671cfe814
-expected=6e56121e24c8e33878193eeb1943a76163f0649efbf70fe2587eb66d80a56852
+commit=8ba026d73e0157609efa7980cbdcf38e87479c3b0e9bb32e807e2f35d27357ea
+expected=73c781109ddae4db18becc3cf22013a4e1784ac1c57fabe4a4a721b7763e5879
 destination=${1:?Supply a new build directory}
 test ! -e "$destination"
 mkdir -p "$destination"
@@ -18,3 +18,4 @@ tar -xzf "$archive" -C "$destination"
 test "$(rustc --version | cut -d' ' -f2)" = 1.90.0
 test -f "$source_dir/src/lib.rs"
 bash "$source_dir/scripts/build-core.sh" "$destination/core"
+bash Scripts/prepare-provider.sh "$destination/core"

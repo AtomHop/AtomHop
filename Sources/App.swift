@@ -2,8 +2,7 @@ import AppKit
 import SwiftUI
 
 @MainActor final class Host: NSObject, NSApplicationDelegate, NSWindowDelegate {
-  private let m = Model(core: .bundled)
-  private let popover = NSPopover()
+  private let m = WorkspaceModel()
   private var window: NSWindow!
   private var status: NSStatusItem!
   private var mark: AtomHopStatusIcon!
@@ -11,7 +10,7 @@ import SwiftUI
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     menu()
-    let rect = NSRect(x: 0, y: 0, width: 960, height: 650)
+    let rect = NSRect(x: 0, y: 0, width: 1030, height: 710)
     window = NSWindow(
       contentRect: rect,
       styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -21,7 +20,7 @@ import SwiftUI
     window.titleVisibility = .hidden
     window.titlebarAppearsTransparent = true
     window.titlebarSeparatorStyle = .none
-    window.minSize = NSSize(width: 910, height: 600)
+    window.minSize = NSSize(width: 930, height: 620)
     window.delegate = self
     window.isMovableByWindowBackground = true
     let view = NSHostingView(rootView: Root(m: m))
@@ -33,18 +32,25 @@ import SwiftUI
     status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     if let b = status.button {
       mark = AtomHopStatusIcon(button: b)
-      b.action = #selector(togglePanel)
+      b.action = #selector(show)
       b.target = self
       b.toolTip = "AtomHop · Stopped"
       b.setAccessibilityLabel("AtomHop")
     }
-    popover.behavior = .transient
-    popover.contentViewController = NSHostingController(rootView: QuickPanel(m: m))
     m.onState = { [weak self] lit, text in
       self?.mark?.setRunning(lit)
       self?.status.button?.toolTip = "AtomHop · " + text
     }
-    m.showWindow = { [weak self] page in self?.open(page) }
+    m.onDecline = { reason in
+      if let reason {
+        let alert = NSAlert()
+        alert.messageText = "Network access was not authorized"
+        alert.informativeText = reason
+        alert.addButton(withTitle: "Quit AtomHop")
+        alert.runModal()
+      }
+      NSApp.terminate(nil)
+    }
     m.onQuit = { [weak self] in
       self?.status.button?.isEnabled = false
       if let message = self?.m.message {
@@ -57,17 +63,23 @@ import SwiftUI
       NSApp.reply(toApplicationShouldTerminate: true)
     }
     m.load()
-    open(.overview)
+    open("system")
   }
 
-  private func open(_ page: Page) {
-    popover.performClose(nil)
+  private func open(_ page: String) {
+    m.visible = true
+    if m.page != page { m.search = "" }
     m.page = page
     NSApp.setActivationPolicy(.regular)
     NSApp.activate(ignoringOtherApps: true)
     window.makeKeyAndOrderFront(nil)
   }
   func windowWillClose(_ notification: Notification) {
+    if !m.ready && !terminating {
+      NSApp.terminate(nil)
+      return
+    }
+    m.visible = false
     if !terminating { NSApp.setActivationPolicy(.accessory) }
   }
   func applicationDidBecomeActive(_ notification: Notification) { m.refreshProvider() }
@@ -79,25 +91,18 @@ import SwiftUI
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     if terminating { return .terminateLater }
-    if !m.running { return .terminateNow }
+    if !m.ready && m.busy { return .terminateNow }
     terminating = true
     Task { @MainActor in m.quit() }
     return .terminateLater
   }
-  @objc private func togglePanel() {
-    guard let b = status.button else { return }
-    if popover.isShown {
-      popover.performClose(nil)
-    } else {
-      popover.show(relativeTo: b.bounds, of: b, preferredEdge: .minY)
-    }
-  }
-  @objc private func show() { open(.overview) }
-  @objc private func settings() { open(.settings) }
+  @objc private func show() { open(m.page) }
+  @objc private func settings() { if m.ready { open("settings") } }
   @objc private func toggle() { m.toggle() }
   @objc private func importFile() {
-    open(.settings)
-    m.importFile()
+    guard m.ready else { return }
+    open("settings")
+    m.sheet = .importYAML
   }
   private func menu() {
     let main = NSMenu()
@@ -107,7 +112,8 @@ import SwiftUI
       return g
     }
     let app = group("AtomHop")
-    app.addItem(withTitle: "Settings…", action: #selector(settings), keyEquivalent: ",").target =
+    app.addItem(withTitle: "Configuration…", action: #selector(settings), keyEquivalent: ",")
+      .target =
       self
     app.addItem(withTitle: "Open AtomHop", action: #selector(show), keyEquivalent: "0").target =
       self

@@ -1,248 +1,159 @@
 import SwiftUI
 
-struct Power: View {
-  @ObservedObject var m: Model
+struct RoutePage: View {
+  @ObservedObject var m: WorkspaceModel
   @Environment(\.colorScheme) var scheme
+  var p: Paint { Paint(scheme) }
   var body: some View {
-    HStack(spacing: 10) {
-      if m.busy || m.stage == .checking || m.stage == .stopping {
-        ProgressView().controlSize(.small)
-      }
-      Text(m.status).foregroundStyle(Paint(scheme).muted).font(.system(size: 13, weight: .medium))
-        .lineLimit(1).minimumScaleFactor(0.8)
-      Toggle("Enable proxy", isOn: Binding(get: { m.running }, set: { _ in m.toggle() }))
-        .labelsHidden().toggleStyle(.switch).tint(Paint(scheme).accent)
-        .disabled(
-          m.stage == .stopping || (!m.running && (m.busy || m.profile == nil || m.installing))
-        )
-        .help(m.running ? "Stop proxy" : "Start proxy")
-    }
-  }
-}
-
-struct ImportActions: View {
-  @ObservedObject var m: Model
-  var body: some View {
-    HStack(spacing: 12) {
-      Button(action: m.importFile) { Label("Import YAML", systemImage: "doc.badge.plus") }
-        .buttonStyle(.borderedProminent)
-      Button {
-        m.panel = .subscription
-      } label: {
-        Label("Add subscription", systemImage: "link")
-      }
-    }.controlSize(.large).disabled(!m.canEdit)
-  }
-}
-
-struct Welcome: View {
-  @ObservedObject var m: Model
-  @Environment(\.colorScheme) var scheme
-  var body: some View {
-    let p = Paint(scheme)
-    VStack(spacing: 0) {
-      Spacer()
-      Journey(destination: "auto", online: true).frame(maxWidth: 580)
-      Text("Choose a route for your apps").font(.system(size: 25, weight: .semibold)).padding(
-        .top, 26)
-      Text("Import nodes from a YAML file or HTTPS subscription. Start with a local proxy.")
-        .font(.system(size: 14)).foregroundStyle(p.muted).padding(.top, 11)
-      ImportActions(m: m).padding(.top, 28)
-      Text("Node credentials are stored on this Mac").font(.system(size: 12)).foregroundStyle(
-        p.soft
-      )
-      .padding(.top, 16)
-      Spacer()
-    }.frame(maxWidth: .infinity, maxHeight: .infinity)
-  }
-}
-
-struct RoutePicker: View {
-  @ObservedObject var m: Model
-  var compact = false
-  @Environment(\.colorScheme) var scheme
-  var body: some View {
-    let p = Paint(scheme)
-    Menu {
-      Button("Automatic") { m.select("auto") }
-      Divider()
-      ForEach(Array((m.profile?.nodes ?? []).prefix(16))) { node in
-        Button(node.name) { m.select(node.name) }
-      }
-      if (m.profile?.nodes.count ?? 0) > 16 {
-        Divider()
-        Button("All routes…") { m.showWindow?(.routes) }
-      }
-    } label: {
-      HStack(spacing: 5) {
-        if !compact {
-          Image(
-            systemName: m.snapshot?.selection == "auto" || m.snapshot == nil
-              ? "wand.and.stars" : "pin")
-        }
-        Text(m.snapshot?.selection == "auto" || m.snapshot == nil ? "Automatic" : "Manual")
-          .font(.system(size: 12, weight: .medium))
-        Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .medium))
-      }.foregroundStyle(p.teal)
-        .padding(.horizontal, 10).padding(.vertical, 5)
-        .background(p.accent.opacity(0.09), in: Capsule())
-    }
-    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-    .disabled(m.stage != .active || m.busy)
-  }
-}
-
-struct Rate: View {
-  let upload: Bool
-  let samples: [Double]
-  @Environment(\.colorScheme) var scheme
-  var body: some View {
-    let p = Paint(scheme)
-    HStack(alignment: .bottom, spacing: 7) {
-      VStack(alignment: .leading, spacing: 6) {
-        HStack(spacing: 4) {
-          Image(systemName: upload ? "arrow.up" : "arrow.down").foregroundStyle(
-            upload ? p.orange : p.teal)
-          Text(upload ? "Upload" : "Download").foregroundStyle(p.muted)
-        }.font(.system(size: 12, weight: .medium))
-        Text(History.display(samples.last)).font(.system(size: 18, weight: .medium))
-          .monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
-      }
-      Spacer(minLength: 0)
-      Spark(upload: upload, samples: samples)
-    }.frame(maxWidth: .infinity, alignment: .leading)
-  }
-}
-
-struct RouteCard: View {
-  @ObservedObject var m: Model
-  @Environment(\.colorScheme) var scheme
-  private var city: String {
-    let raw = m.current.lowercased()
-    // Normalize international node labels without changing the label shown to the user.
-    let key =
-      raw.utf8.allSatisfy { $0 < 128 }
-      ? raw
-      : (raw.applyingTransform(.toLatin, reverse: false) ?? raw)
-        .folding(
-          options: [.diacriticInsensitive, .caseInsensitive],
-          locale: Locale(identifier: "en_US_POSIX"))
-    for (tag, patterns) in [
-      ("tokyo", ["dong jing", "tokyo", "tokio"]), ("frankfurt", ["frankfurt", "fa lan ke fu"]),
-      ("singapore", ["singapore", "xin jia po"]),
-      ("sanfrancisco", ["jiu jin shan", "san francisco"]),
-    ] {
-      if patterns.contains(where: { key.contains($0) }) { return tag }
-    }
-    return m.snapshot?.routed == true ? "node" : "auto"
-  }
-  var body: some View {
-    let p = Paint(scheme)
-    VStack(spacing: 0) {
-      VStack(spacing: 0) {
-        HStack {
-          Text(m.snapshot?.routed == true ? m.path : "Default route").font(
-            .system(size: 14, weight: .semibold))
-          Spacer()
-          RoutePicker(m: m)
-        }.padding(.horizontal, 22).padding(.top, 14)
-        Journey(destination: city, online: m.snapshot?.routed == true)
-          .overlay(alignment: .top) {
-            if m.snapshot?.routed == true {
-              Text(m.latency).font(.system(size: 13, weight: .semibold)).monospacedDigit()
-                .foregroundStyle(p.teal).padding(.top, 9)
-            }
-          }
-        HStack(spacing: 0) {
-          Text("This Mac").frame(maxWidth: .infinity)
-          Spacer().frame(maxWidth: .infinity)
-          Text(m.current).lineLimit(1).truncationMode(.middle).help(m.current).frame(
-            maxWidth: .infinity)
-        }.font(.system(size: 13, weight: .semibold)).padding(.bottom, 18)
-      }.background(
-        p.color(0xF0F8F8, 0x203539), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-      ThinLine()
-      HStack(spacing: 20) {
-        VStack(alignment: .leading, spacing: 5) {
-          Text("Active TCP connections").font(.system(size: 12, weight: .medium)).foregroundStyle(
-            p.muted)
-          Text("\(m.snapshot?.traffic.activeTcp ?? 0)").font(.system(size: 20, weight: .medium))
-            .monospacedDigit()
-        }.frame(maxWidth: .infinity, alignment: .leading)
-        Divider().frame(height: 40)
-        Rate(upload: false, samples: m.history.down)
-        Divider().frame(height: 40)
-        Rate(upload: true, samples: m.history.up)
-      }.padding(.horizontal, 22).padding(.vertical, 16)
-    }.plate(p)
-  }
-}
-
-struct SummaryRow<Right: View>: View {
-  let icon: String
-  let title: String
-  let detail: String
-  @ViewBuilder var right: () -> Right
-  @Environment(\.colorScheme) var scheme
-  var body: some View {
-    let p = Paint(scheme)
-    HStack(spacing: 13) {
-      Image(systemName: icon).font(.system(size: 16, weight: .medium))
-        .foregroundStyle(p.teal).frame(width: 34, height: 34).background(
-          p.teal.opacity(0.08), in: Circle())
-      VStack(alignment: .leading, spacing: 4) {
-        Text(title).font(.system(size: 14, weight: .medium)).lineLimit(1).truncationMode(.middle)
-        Text(detail).font(.system(size: 12)).foregroundStyle(p.muted).fixedSize(
-          horizontal: false, vertical: true)
-      }
-      Spacer(minLength: 10)
-      right()
-    }.padding(.horizontal, 18).padding(.vertical, 13)
-  }
-}
-
-struct Overview: View {
-  @ObservedObject var m: Model
-  @Environment(\.colorScheme) var scheme
-  var body: some View {
-    let p = Paint(scheme)
-    VStack(alignment: .leading, spacing: 20) {
-      RouteCard(m: m)
+    let agent = m.owners.first { $0.id == m.page }
+    let inherits = m.follows(m.page)
+    let enabled = Set(m.groups[m.page] ?? [])
+    let available = m.servers.filter { !enabled.contains($0.id) }
+    VStack(alignment: .leading, spacing: 18) {
       HStack {
-        Text("Network status").font(.system(size: 17, weight: .semibold))
+        VStack(alignment: .leading, spacing: 5) {
+          Text(m.title(m.page)).font(.system(size: 25, weight: .bold)).tracking(-0.6)
+          Text(
+            agent.map {
+              $0.scope + " · " + (inherits ? "Follows System Route" : "Dedicated servers only")
+            } ?? "For apps without a dedicated route"
+          )
+          .font(.system(size: 13)).foregroundStyle(p.muted).lineLimit(2)
+        }
         Spacer()
-        Text(m.caption).foregroundStyle(p.muted).font(.system(size: 12))
+        if agent != nil && !inherits {
+          Button("Use System Route") { m.set(m.page, nil) }.disabled(m.busy)
+        }
+        if m.servers.isEmpty {
+          Button("Import YAML…") { m.sheet = .importYAML }.buttonStyle(.borderedProminent).disabled(
+            !m.ready || m.busy)
+        }
       }
-      VStack(spacing: 0) {
-        SummaryRow(
-          icon: "network", title: "127.0.0.1:\(m.port)",
-          detail: "HTTP CONNECT and SOCKS5 share this local port"
-        ) {
-          Button("Copy SOCKS address", action: m.copyEndpoint)
+      Connection(m: m)
+      if let move = m.lastMove, move.group == m.page {
+        HStack {
+          Image(systemName: "checkmark.circle").foregroundStyle(p.teal)
+          Text("Route updated").foregroundStyle(p.muted)
+          Button("Undo") { m.undo() }.buttonStyle(.link).keyboardShortcut("z", modifiers: .command)
+          Spacer()
+          Button {
+            m.lastMove = nil
+          } label: {
+            Image(systemName: "xmark")
+          }.buttonStyle(.plain)
+        }.padding(.horizontal, 6).font(.callout)
+      }
+      GeometryReader { geo in
+        VStack(alignment: .leading, spacing: 14) {
+          Tray(m: m, top: true, servers: m.servers.filter { enabled.contains($0.id) })
+            .frame(height: max(122, min(geo.size.height * 0.5, enabled.count > 3 ? 216 : 132)))
+          ThinLine()
+          Tray(m: m, top: false, servers: available)
         }
-        ThinLine().padding(.leading, 65)
-        SummaryRow(
-          icon: "arrow.triangle.branch", title: "Nodes · \(m.profile?.nodes.count ?? 0)",
-          detail: m.running
-            ? "Healthy at last check · \(m.snapshot?.healthy ?? 0)"
-            : "Routes are verified at startup"
-        ) {
-          Button("View routes") { m.page = .routes }
+      }
+    }.padding(.horizontal, 29).padding(.top, m.message == nil ? 40 : 16).padding(.bottom, 20)
+  }
+}
+struct Connection: View {
+  @ObservedObject var m: WorkspaceModel
+  @Environment(\.colorScheme) var scheme
+  var body: some View {
+    let p = Paint(scheme)
+    let route = m.current
+    let verified = m.running && route?.verified == true
+    let pending = route?.reason == "starting"
+    let status =
+      !m.running
+      ? "Stopped" : route?.online == false ? "Offline" : pending ? "Checking…" : "No route"
+    let rate = m.rates[m.effective]
+    let ingress = route?.ingress == "warp" ? "WARP" : "Standard"
+    return HStack(spacing: 15) {
+      ZStack {
+        RoundedRectangle(cornerRadius: 12).fill(p.selected.opacity(0.72))
+        Image(systemName: verified ? "point.3.connected.trianglepath.dotted" : "server.rack")
+          .font(.system(size: 23)).foregroundStyle(p.teal)
+      }.frame(width: 46, height: 46)
+      VStack(alignment: .leading, spacing: 5) {
+        Text(m.follows(m.page) ? "Via System Route" : "Current server").font(
+          .system(size: 12, weight: .medium)
+        ).foregroundStyle(p.muted)
+        Text(verified ? (m.active?.name ?? "—") : status).font(.system(size: 19, weight: .semibold))
+          .tracking(-0.4).lineLimit(1)
+        if let server = m.active, verified {
+          Text(server.source + "  ·  " + server.label + "  ·  " + ingress)
+            .font(.system(size: 12)).foregroundStyle(p.muted).lineLimit(1)
         }
-        ThinLine().padding(.leading, 65)
-        SummaryRow(
-          icon: "square.stack.3d.up",
-          title: m.settings.applications.isEmpty
-            ? "Explicit proxy" : "Selected apps · \(m.settings.applications.count)",
-          detail: m.settings.applications.isEmpty
-            ? "Only clients configured to use the local proxy are routed"
-            : m.snapshot?.capture.attached == true
-              ? "Rules loaded. Verify each app with a new connection."
-              : "macOS approval is required for app routing"
-        ) {
-          Button("Manage apps") { m.page = .applications }
+      }.frame(maxWidth: .infinity, alignment: .leading)
+      Divider().frame(height: 45)
+      metric("Latency", route?.ms.map { "\($0) ms" } ?? "—", "waveform.path.ecg", p.muted)
+      metric("Download", Rates.display(m.running ? rate?.down : 0), "arrow.down", p.teal)
+      metric("Upload", Rates.display(m.running ? rate?.up : 0), "arrow.up", p.orange)
+    }.padding(.horizontal, 20).frame(height: 110).plate(p)
+  }
+  func metric(_ desc: String, _ text: String, _ icon: String, _ color: Color) -> some View {
+    VStack(alignment: .leading, spacing: 7) {
+      HStack(spacing: 4) {
+        Image(systemName: icon).foregroundStyle(color)
+        Text(desc).foregroundStyle(Paint(scheme).muted)
+      }.font(.system(size: 12, weight: .medium))
+      Text(text).font(.system(size: 15, weight: .semibold)).monospacedDigit().lineLimit(1)
+        .minimumScaleFactor(0.82)
+    }.frame(width: 96, alignment: .leading)
+  }
+}
+struct Tray: View {
+  @ObservedObject var m: WorkspaceModel
+  let top: Bool
+  let servers: [Server]
+  @State private var targeted = false
+  @Environment(\.colorScheme) var scheme
+  var p: Paint { Paint(scheme) }
+  var body: some View {
+    let list = top ? servers : servers.matching(m.search)
+    let title = top ? "Enabled Servers" : "Other Servers"
+    let empty =
+      top
+      ? (m.follows(m.page)
+        ? "Add a server here to create a dedicated route."
+        : "Drag servers here or use + to enable them.")
+      : (!servers.isEmpty
+        ? "No matching servers"
+        : m.servers.isEmpty
+          ? "Import YAML to add servers." : "All servers are enabled. Drag one here to remove it.")
+    VStack(alignment: .leading, spacing: 9) {
+      HStack(spacing: 8) {
+        Text(title).font(.system(size: 16, weight: .semibold))
+        Text("\(servers.count)").font(.system(size: 12, weight: .semibold)).foregroundStyle(p.muted)
+          .padding(.horizontal, 7).padding(.vertical, 2).background(p.inner, in: Capsule())
+        Spacer()
+        if top && !m.servers.isEmpty { SortControl(m: m) }
+        if !top && !servers.isEmpty { ServerSearch(m: m) }
+      }.frame(height: 28)
+      ZStack {
+        if list.isEmpty {
+          Text(empty).font(.system(size: 13)).foregroundStyle(p.muted)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(
+              RoundedRectangle(cornerRadius: 12).strokeBorder(
+                p.soft.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+        } else {
+          ServerGrid(m: m, servers: list, top: top)
         }
-      }.plate(p)
+      }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(
+          targeted ? p.selected.opacity(0.65) : Color.clear, in: RoundedRectangle(cornerRadius: 12)
+        )
+        .contentShape(Rectangle())
+        .dropDestination(for: String.self) { values, _ in
+          guard let item = values.first,
+            let id = m.servers.first(where: { item == "atomhop/" + m.page + "/" + $0.id })?.id,
+            !m.busy
+          else { return false }
+          m.move(id, group: m.page, enabled: top)
+          return true
+        } isTargeted: {
+          targeted = $0
+        }
     }
   }
 }

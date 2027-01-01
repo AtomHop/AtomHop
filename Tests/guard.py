@@ -235,9 +235,8 @@ def run(args, root, occupied):
         args.snapshots.mkdir(parents=True, exist_ok=True)
         previews = list(root.glob("*.png"))
         assert {path.stem for path in previews} == {
-            "Welcome", "Applications", "Settings", "Stopped", "Overview",
-            "Overview-Dark", "Menu", "Menu-Dark", "Routes", "AddProcess",
-            "Subscription", "AppConsent", "WarpConsent", "Installer",
+            "Access", "Welcome", "System", "System-Dark", "Configuration", "Stopped",
+            "Agent", "Import", "Inherited", "Configuration-Latency",
         }
         for path in previews:
             shutil.copyfile(path, args.snapshots / path.name)

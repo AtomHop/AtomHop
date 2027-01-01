@@ -1,4 +1,4 @@
-"""Pack only the static link inputs and their notices for Homebrew."""
+"""Pack the verified static link inputs and signed installer for Homebrew."""
 import gzip
 import hashlib
 import io
@@ -9,7 +9,7 @@ import tarfile
 
 
 def package(core, destination):
-    required = {"libatomhop_core.a", "AtomHop.h", "SHA256SUMS", "VERSION", "LICENSE", "THIRD-PARTY.md"}
+    required = {"libatomhop_core.a", "AtomHop.h", "SHA256SUMS", "VERSION", "LICENSE", "THIRD-PARTY.md", "ProxyBridge.pkg"}
     if core.is_symlink() or {item.name for item in core.iterdir()} != required | {"licenses"}:
         raise ValueError("Unexpected engine directory layout")
     files = []
@@ -33,6 +33,10 @@ def package(core, destination):
     version = (core / "VERSION").read_text().strip()
     if not re.fullmatch(r"\d+\.\d+\.\d+-alpha\.\d+", version):
         raise ValueError("Invalid engine version")
+    if hashlib.sha256((core / "ProxyBridge.pkg").read_bytes()).hexdigest() != (
+        "acc5c06c8a06ebe8d7ef99d3472bc0dbc2e15e7651c7a1191de81af668e457d2"
+    ):
+        raise ValueError("Unexpected provider installer")
     checks = "".join(
         hashlib.sha256((core / name).read_bytes()).hexdigest() + "  " + name + "\n"
         for name in ("libatomhop_core.a", "AtomHop.h", "VERSION")

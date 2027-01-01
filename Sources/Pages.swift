@@ -1,260 +1,122 @@
-import AppKit
 import SwiftUI
 
-struct SectionHeader: View {
-  let text: String
-  var body: some View {
-    Text(text).font(.system(size: 15, weight: .semibold)).padding(.top, 6)
-  }
-}
-
-struct Routes: View {
-  @ObservedObject var m: Model
+struct Configuration: View {
+  @ObservedObject var m: WorkspaceModel
   @Environment(\.colorScheme) var scheme
+  var p: Paint { Paint(scheme) }
   var body: some View {
-    let p = Paint(scheme)
-    let nodes = m.filtered
-    VStack(alignment: .leading, spacing: 15) {
-      HStack(spacing: 14) {
-        HStack(spacing: 8) {
-          Image(systemName: "magnifyingglass").foregroundStyle(p.muted)
-          TextField("Search nodes or protocols", text: $m.search).textFieldStyle(.plain)
-          if !m.search.isEmpty {
-            Button {
-              m.search = ""
-            } label: {
-              Image(systemName: "xmark.circle.fill")
-            }
-            .buttonStyle(.plain).foregroundStyle(p.muted).help("Clear search")
-          }
-        }.padding(10).plate(p, 10)
-        Button("Automatic") { m.select("auto") }.disabled(m.stage != .active || m.busy)
-      }
-      Text(
-        m.running
-          ? "AtomHop checks the new route first. Existing connections can finish on their original route."
-          : "Start the proxy to pin an exit or resume automatic routing."
-      )
-      .font(.system(size: 12)).foregroundStyle(p.muted)
-      if nodes.isEmpty {
-        Text("No matching nodes").foregroundStyle(p.muted).padding(.vertical, 24)
-      }
-      LazyVStack(spacing: 0) {
-        ForEach(nodes) { n in
-          let active = m.snapshot?.node == n.name
-          HStack(spacing: 12) {
-            Image(systemName: active ? "checkmark.circle.fill" : "globe")
-              .font(.system(size: 19)).foregroundStyle(active ? p.accent : p.muted)
-            VStack(alignment: .leading, spacing: 3) {
-              Text(n.name).font(.system(size: 14, weight: .medium)).lineLimit(1).truncationMode(
-                .middle)
-              Text(n.protocolName.uppercased()).font(.system(size: 11, weight: .medium))
-                .foregroundStyle(p.muted)
-            }
-            Spacer()
-            if active { Text("\(m.path) · \(m.latency)").foregroundStyle(p.teal).monospacedDigit() }
-            if m.settings.warp == "auto" {
-              Menu("Choose") {
-                Button("Pin exit") { m.select(n.name) }
-                Button("Pin exit via WARP") { m.select(n.name, warp: true) }
-                  .disabled(m.snapshot?.warp.identityReady != true)
-              }.fixedSize().disabled(m.stage != .active || m.busy)
-            } else {
-              Button("Choose") { m.select(n.name) }.disabled(m.stage != .active || m.busy)
-            }
-          }.padding(.horizontal, 18).padding(.vertical, 12)
-          if n.id != nodes.last?.id { ThinLine().padding(.leading, 52) }
-        }
-      }.plate(p)
-    }
-  }
-}
-
-struct Applications: View {
-  @ObservedObject var m: Model
-  @Environment(\.colorScheme) var scheme
-  var body: some View {
-    let p = Paint(scheme)
-    let items = m.settings.applications
-    VStack(alignment: .leading, spacing: 15) {
+    VStack(alignment: .leading, spacing: 19) {
+      Text("Configuration").font(.system(size: 25, weight: .bold)).tracking(-0.6)
+      CoverageControl(m: m)
       HStack {
-        Button(action: m.pickApp) { Label("Choose app", systemImage: "plus") }.buttonStyle(
-          .borderedProminent)
-        Button("Enter process name…") { m.panel = .application }
+        Text("Servers").font(.system(size: 17, weight: .semibold))
+        Text("\(m.servers.count)").foregroundStyle(p.muted)
         Spacer()
-        Text("\(items.count) / 32").monospacedDigit().foregroundStyle(p.muted)
-      }.controlSize(.large).disabled(!m.canEdit)
-      Text(
-        "Rules match a bundle ID or process name. Add helpers separately. Processes with the same name may share a rule."
-      )
-      .font(.system(size: 13)).foregroundStyle(p.muted)
-      if items.isEmpty {
-        VStack(spacing: 12) {
-          Image(systemName: "square.stack.3d.up").font(.system(size: 28)).foregroundStyle(p.teal)
-          Text("No apps selected").font(.system(size: 16, weight: .semibold))
-          Text("Only the local proxy is enabled. Add an app to try routing for 30 seconds.")
-            .font(.system(size: 13)).foregroundStyle(p.muted)
-        }.frame(maxWidth: .infinity).padding(.vertical, 38).plate(p)
-      } else {
-        VStack(spacing: 0) {
-          ForEach(items, id: \.self) { id in
-            SummaryRow(
-              icon: "app", title: id,
-              detail: m.snapshot?.capture.attached == true ? "Rules loaded" : "Applies on start"
-            ) {
-              Button("Remove") { m.removeApp(id) }.disabled(!m.canEdit)
-            }
-            if id != items.last { ThinLine().padding(.leading, 65) }
-          }
-        }.plate(p)
-        SummaryRow(
-          icon: "timer", title: "Session length",
-          detail: "When the trial ends, AtomHop stops the proxy and requests rule cleanup."
-        ) {
-          Picker(
-            "Session length",
-            selection: Binding(
-              get: { m.settings.trial ?? 0 },
-              set: { seconds in
-                var next = m.settings
-                next.trial = seconds == 0 ? nil : seconds
-                m.update(.reuse, prefs: next)
-              })
-          ) {
-            ForEach([10, 30, 60, 120], id: \.self) { n in Text("\(n) seconds").tag(n) }
-            Text("Until stopped").tag(0)
-          }.labelsHidden().fixedSize().disabled(!m.canEdit)
-        }.plate(p)
+        if !m.servers.isEmpty {
+          ServerSearch(m: m)
+          SortControl(m: m)
+        }
+        Button {
+          m.sheet = .importYAML
+        } label: {
+          Label("Import YAML", systemImage: "plus")
+        }
+        .buttonStyle(.borderedProminent).controlSize(.large).disabled(!m.ready || m.busy)
       }
-      SectionHeader(text: "ProxyBridge")
-      ProviderRow(m: m)
-      Text(
-        m.running
-          ? "Stop the proxy before editing apps."
-          : "Loopback, private networks, link-local addresses and SSH stay direct. macOS asks for approval on first use."
-      )
-      .foregroundStyle(p.muted).font(.system(size: 12))
-    }
+      if let notice = m.notice {
+        HStack {
+          Text(notice).font(.callout).foregroundStyle(p.teal)
+          Spacer()
+          Button {
+            m.notice = nil
+          } label: {
+            Image(systemName: "xmark")
+          }.buttonStyle(.plain)
+        }
+      }
+      if m.servers.isEmpty {
+        VStack(spacing: 10) {
+          Image(systemName: "doc.badge.plus").font(.system(size: 28)).foregroundStyle(p.teal)
+          Text("Import servers from a file or URL").font(.headline)
+          Text("Only server definitions are imported. Your route choices stay here.")
+            .foregroundStyle(p.muted)
+        }.frame(maxWidth: .infinity, maxHeight: .infinity).plate(p)
+      } else {
+        let list = m.servers.matching(m.search)
+        if list.isEmpty {
+          Text("No matching servers").foregroundStyle(p.muted).frame(
+            maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+          ServerGrid(m: m, servers: list, top: nil)
+        }
+      }
+    }.padding(.horizontal, 30).padding(.top, m.message == nil ? 40 : 15).padding(.bottom, 22)
   }
 }
 
-struct ProviderRow: View {
-  @ObservedObject var m: Model
+struct CoverageControl: View {
+  @ObservedObject var m: WorkspaceModel
+  @State private var drag: Double?
   @Environment(\.colorScheme) var scheme
-  var body: some View {
-    let p = Paint(scheme)
-    let version = m.providerVersion.map { " \($0)" } ?? ""
-    SummaryRow(
-      icon: "checkmark.shield", title: "ProxyBridge" + version,
-      detail: m.providerReady
-        ? "Installed. AtomHop checks the signature and network settings before routing."
-        : "App routing requires ProxyBridge 4.3 or later in the 4.x series."
-    ) {
-      if m.installing {
-        ProgressView().controlSize(.small)
-      } else if m.providerReady {
-        Button("Check again", action: m.refreshProvider)
-      } else {
-        Button(m.providerVersion == nil ? "Install…" : "Update…") { m.panel = .install }.disabled(
-          m.running)
-      }
-    }.plate(p)
+  private var levels: [Coverage] { Coverage.allCases }
+  private var index: Int { levels.firstIndex(of: m.coverage) ?? 1 }
+  private var selected: Int { Int((drag ?? Double(index)).rounded()) }
+  func commit(_ i: Int) {
+    drag = nil
+    guard i >= 0, i < levels.count, i != index, !m.busy else { return }
+    m.send(["op": "coverage", "level": levels[i].rawValue])
   }
-}
-
-struct Settings: View {
-  @ObservedObject var m: Model
-  @Environment(\.colorScheme) var scheme
-  @State private var port = ""
   var body: some View {
     let p = Paint(scheme)
     VStack(alignment: .leading, spacing: 13) {
-      SectionHeader(text: "Node source")
-      VStack(alignment: .leading, spacing: 10) {
-        ImportActions(m: m)
-        Text(
-          m.running
-            ? "Stop the proxy before replacing nodes or changing ports."
-            : "Importing preserves local settings. The subscription URL is used once."
-        )
-        .foregroundStyle(p.muted).font(.system(size: 12))
-      }.padding(.bottom, 3)
-      if m.profile != nil {
-        SectionHeader(text: "Local proxy")
-        VStack(spacing: 0) {
-          SummaryRow(
-            icon: "network", title: "Listening port",
-            detail: "Only on 127.0.0.1. Choose a port from 1024 to 65535."
-          ) {
-            HStack(spacing: 8) {
-              TextField("Port", text: $port).frame(width: 75)
-              Button("Save") {
-                guard let n = Int(port), (1024...65535).contains(n) else {
-                  m.message = "Enter a valid port."
-                  return
-                }
-                var next = m.settings
-                next.port = n
-                m.update(.reuse, prefs: next)
-              }.disabled(port == String(m.port))
-            }.disabled(!m.canEdit)
+      HStack {
+        Text("Proxy Coverage").font(.system(size: 16, weight: .semibold))
+        Spacer()
+        Label("System Route", systemImage: "globe").font(.callout).foregroundStyle(p.muted)
+      }
+      GeometryReader { g in
+        let gap = (g.size.width - 88) / 3
+        let location = gap * (drag ?? Double(index))
+        ZStack(alignment: .topLeading) {
+          Capsule().fill(p.inner).frame(width: gap * 3, height: 5).offset(x: 44, y: 11)
+          Capsule().fill(p.accent).frame(width: max(0, location), height: 5).offset(x: 44, y: 11)
+          ForEach(0..<4, id: \.self) { i in
+            Circle().fill(i <= selected ? p.accent : p.soft.opacity(0.48)).frame(
+              width: 9, height: 9
+            )
+            .offset(x: 39.5 + CGFloat(i) * gap, y: 9)
+            Button(levels[i].rawValue.capitalized) { commit(i) }
+              .buttonStyle(.plain).font(
+                .system(size: 13, weight: i == selected ? .semibold : .regular)
+              )
+              .foregroundStyle(i == selected ? p.teal : p.muted)
+              .frame(width: 88, height: 26).offset(x: CGFloat(i) * gap, y: 30)
           }
-          ThinLine().padding(.leading, 65)
-          SummaryRow(icon: "cloud", title: "Cloudflare WARP", detail: warpDetail) {
-            Picker("WARP", selection: Binding(get: { m.settings.warp }, set: { m.changeWarp($0) }))
-            {
-              Text("Off").tag("off")
-              Text("Auto").tag("auto")
-            }.labelsHidden().fixedSize().disabled(!m.canEdit)
-          }
-          if m.settings.warp == "auto" && m.snapshot?.warp.identityReady != true {
-            ThinLine().padding(.leading, 65)
-            SummaryRow(
-              icon: "key", title: "Device consent",
-              detail: "New devices require acceptance of the Cloudflare terms before startup."
-            ) {
-              Button("Read terms…") { m.changeWarp("auto") }.disabled(!m.canEdit)
+          Circle().fill(.white).frame(width: 21, height: 21).overlay(
+            Circle().stroke(p.accent, lineWidth: 3)
+          )
+          .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
+          .offset(x: 33.5 + location, y: 3)
+          Color.clear.frame(width: g.size.width, height: 29).contentShape(Rectangle())
+            .gesture(
+              DragGesture(minimumDistance: 0).onChanged { v in
+                drag = min(3, max(0, (v.location.x - 44) / gap))
+              }.onEnded { _ in commit(selected) }
+            )
+            .focusable()
+            .onMoveCommand { direction in
+              if direction == .left { commit(index - 1) }
+              if direction == .right { commit(index + 1) }
             }
-          }
-        }.plate(p)
-      }
-      SectionHeader(text: "ProxyBridge")
-      ProviderRow(m: m)
-      SectionHeader(text: "Appearance and version")
-      VStack(spacing: 0) {
-        SummaryRow(
-          icon: "circle.lefthalf.filled", title: "Appearance",
-          detail: "The center dot turns orange when the proxy is ready."
-        ) {
-          Picker("Appearance", selection: $m.appearance) {
-            Text("System").tag(0)
-            Text("Light").tag(1)
-            Text("Dark").tag(2)
-          }.labelsHidden().fixedSize()
+            .accessibilityElement()
+            .accessibilityLabel("System Route proxy coverage")
+            .accessibilityValue(levels[selected].rawValue.capitalized)
+            .accessibilityAdjustableAction { action in
+              commit(index + (action == .increment ? 1 : -1))
+            }
         }
-        ThinLine().padding(.leading, 65)
-        SummaryRow(icon: "info.circle", title: "AtomHop", detail: "Version \(Core.version)")
-        {
-          Link(
-            "User guide", destination: URL(string: "https://github.com/AtomHop/AtomHop")!)
-        }
-      }.plate(p)
-    }
-    .onAppear {
-      port = String(m.port)
-      m.refreshProvider()
-    }
-    .onChange(of: m.port) { _, n in port = String(n) }
-  }
-  var warpDetail: String {
-    guard m.settings.warp != "off" else { return "Connect to the selected node without WARP." }
-    if let warp = m.snapshot?.warp {
-      if warp.inUse { return "WARP is active. Your selected node remains the exit." }
-      if warp.identityReady {
-        return "Device ready. Available WARP routes · \(warp.healthyCandidates)"
-      }
-      return "Device pending. Connecting without WARP for now."
-    }
-    return "Use WARP when needed and keep the selected exit."
+      }.frame(height: 56).disabled(m.busy)
+      Text(levels[selected].hint).font(.system(size: 13)).foregroundStyle(p.muted)
+    }.padding(20).plate(p)
   }
 }

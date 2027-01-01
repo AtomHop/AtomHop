@@ -18,5 +18,5 @@ trap 'python3 -I -c "import shutil,sys;shutil.rmtree(sys.argv[1])" "$testdir"' E
 xcrun swiftc -swift-version 5 -target arm64-apple-macosx14.0 -parse-as-library -warnings-as-errors \
   -D ATOMHOP_CHECKS -module-cache-path "$testdir/modules" \
   -import-objc-header "$core/AtomHop.h" "$core/libatomhop_core.a" -liconv \
-  Sources/*.swift Tests/Integration.swift -o "$testdir/check"
+  Sources/*.swift Tests/Compatibility.swift Tests/Integration.swift -o "$testdir/check"
 python3 -I Tests/guard.py "$testdir/check" "$app" "$@"

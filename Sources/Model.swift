@@ -1,383 +1,424 @@
 import AppKit
 import SwiftUI
-import UniformTypeIdentifiers
 
-enum Page: String, CaseIterable, Identifiable {
-  case overview = "Overview"
-  case routes = "Routes"
-  case applications = "App routing"
-  case settings = "Settings"
+enum Coverage: String, Codable, CaseIterable, Identifiable {
+  case minimal, balanced, extended, full
   var id: String { rawValue }
-  var icon: String {
+  var hint: String {
     switch self {
-    case .overview: return "square.grid.2x2"
-    case .routes: return "arrow.triangle.branch"
-    case .applications: return "square.stack.3d.up"
-    case .settings: return "gearshape"
+    case .minimal: return "Saves proxy data. Some sites may not load."
+    case .balanced: return "Uses the proxy for common online services."
+    case .extended: return "Covers more sites and uses more proxy data."
+    case .full:
+      return "Routes all supported public traffic through the proxy. Highest proxy data use."
     }
   }
 }
-enum Panel: String, Identifiable {
-  case subscription, application, terms, enable, install
+struct Server: Decodable, Identifiable, Equatable {
+  let id: String
+  let source: String
+  let sources: [String]
+  let name: String
+  let kind: String
+  var label: String {
+    switch kind.lowercased() {
+    case "hy2", "hysteria2": return "Hysteria 2"
+    case "vmess": return "VMess"
+    case "vless": return "VLESS"
+    case "anytls": return "AnyTLS"
+    default: return kind.capitalized
+    }
+  }
+}
+struct RouteState: Decodable {
+  let node: String?
+  let ms: Int?
+  let ingress: String?
+  let reason: String
+  let online: Bool
+  let verified: Bool
+  let observed: Bool
+  let uploaded: UInt64
+  let downloaded: UInt64
+}
+struct Reading: Decodable {
+  let at: UInt64
+  let ms: Int?
+}
+struct ImportReport: Decodable {
+  let added, duplicate, changed, deleted, skipped: Int
+  var summary: String {
+    "\(added) added · \(duplicate) duplicates · \(changed) changed · \(deleted) previously removed · \(skipped) unsupported"
+  }
+}
+struct Response: Decodable {
+  let servers: [Server]?
+  let groups: [String: [String]]?
+  let level: Coverage?
+  let running: Bool
+  let routes: [String: RouteState]
+  let readings: [String: [String: Reading]]?
+  let authorized: Bool
+  let warp: Bool?
+  let report: ImportReport?
+  let warning: String?
+}
+
+actor Workspace {
+  private var handle: OpaquePointer?
+  func open(_ root: URL, resources: URL, updates: Bool) throws -> Response {
+    guard handle == nil else { throw CoreError("Workspace already open.") }
+    _ = try consume(ah_workspace_open(root.path, resources.path, updates, &handle))
+    return try call(["op": "read"])
+  }
+  func call(_ request: [String: Any], data: Data = Data()) throws -> Response {
+    guard let handle else { throw CoreError("The workspace is unavailable.") }
+    let json = String(decoding: try JSONSerialization.data(withJSONObject: request), as: UTF8.self)
+    let output = try data.withUnsafeBytes { buffer in
+      try consume(
+        ah_workspace_call(handle, json, buffer.bindMemory(to: UInt8.self).baseAddress, data.count))
+    }
+    return try JSONDecoder().decode(Response.self, from: output)
+  }
+  func close() throws {
+    let old = handle
+    handle = nil
+    _ = try consume(ah_workspace_close(old))
+  }
+}
+
+enum ServerOrder: String, CaseIterable, Identifiable {
+  case name, latency
+  var id: String { rawValue }
+  var title: String { rawValue.capitalized }
+}
+
+enum Dialog: String, Identifiable {
+  case importYAML, empty, host
   var id: String { rawValue }
 }
-
-struct History {
-  private var previous: Snapshot.Traffic?
-  private var tick: TimeInterval?
-  private(set) var down: [Double] = []
-  private(set) var up: [Double] = []
-  mutating func sample(_ t: Snapshot.Traffic, at time: TimeInterval) {
-    defer {
-      previous = t
-      tick = time
-    }
-    guard let p = previous, let when = tick, time > when else { return }
-    let elapsed = max(0.25, time - when)
-    func rate(_ new: UInt64, _ old: UInt64) -> Double {
-      new >= old ? Double(new - old) / elapsed : 0
-    }
-    down.append(rate(t.downloaded, p.downloaded))
-    up.append(rate(t.uploaded, p.uploaded))
-    down = Array(down.suffix(32))
-    up = Array(up.suffix(32))
-  }
-  static func display(_ rate: Double?) -> String {
-    guard let n = rate, n.isFinite, n > 0 else { return "0 B/s" }
-    if n < 1024 { return "\(Int(n)) B/s" }
-    if n < 1_048_576 { return String(format: "%.0f KB/s", n / 1024) }
-    return String(format: "%.2f MB/s", n / 1_048_576)
+struct Move {
+  var group: String
+  var before: [String]?
+}
+struct Rates {
+  let down: Double
+  let up: Double
+  static func display(_ speed: Double?) -> String {
+    guard let speed else { return "—" }
+    if speed < 1024 { return "\(Int(speed)) B/s" }
+    return speed < 1_048_576
+      ? String(format: "%.0f KB/s", speed / 1024) : String(format: "%.2f MB/s", speed / 1_048_576)
   }
 }
-
-@MainActor final class Model: ObservableObject {
-  enum Stage { case stopped, checking, starting, active, stopping }
-  let core: Core
-  @Published var profile: Profile?
-  @Published var snapshot: Snapshot?
-  @Published var stage = Stage.stopped
-  @Published var page = Page.overview
-  @Published var panel: Panel?
-  @Published var message: String?
+@MainActor final class WorkspaceModel: ObservableObject {
+  @Published var page = "system"
+  @Published var sheet: Dialog?
+  @Published var servers: [Server] = []
+  @Published var groups: [String: [String]] = ["system": []]
+  @Published var routes: [String: RouteState] = [:]
+  @Published var agents: [Agent] = []
+  @Published var readings: [String: [String: Reading]] = [:]
+  @Published var rates: [String: Rates] = [:]
+  @Published var coverage: Coverage = .balanced
   @Published var busy = false
-  @Published var history = History()
+  @Published var running = false
+  @Published var ready = false
+  @Published var waitingForInstaller = false
+  @Published var checkingAccess = false
+  var onDecline: ((String?) -> Void)?
+  private var scanInstalled = true
+  @Published var message: String?
+  @Published var notice: String?
+  @Published var lastMove: Move?
+  @Published var removing: Server?
+  var proposedHost: (String, String)?
+  @Published var providerReady = false
   @Published var search = ""
-  @Published var providerVersion: String?
-  @Published var installing = false
-  @Published var appearance = 0 {
+  @Published var order =
+    ServerOrder(rawValue: UserDefaults.standard.string(forKey: "serverOrder") ?? "") ?? .name
+  {
     didSet {
-      NSApp.appearance =
-        appearance == 0 ? nil : NSAppearance(named: appearance == 1 ? .aqua : .darkAqua)
+      #if !ATOMHOP_CHECKS
+        UserDefaults.standard.set(order.rawValue, forKey: "serverOrder")
+      #endif
     }
   }
-  private var service: Service?
-  private var timer: Timer?
-  private var consent = false
-  private var intendedWarp = "off"
-  private var closing = false
-  private var attempt = UUID()
-  private var selectionEpoch = 0
+  @Published var descending = UserDefaults.standard.bool(forKey: "serverDescending") {
+    didSet {
+      #if !ATOMHOP_CHECKS
+        UserDefaults.standard.set(descending, forKey: "serverDescending")
+      #endif
+    }
+  }
+  func reading(_ id: String, in group: String?) -> Reading? {
+    let active: RouteState?
+    if let group {
+      active = routes[group]
+    } else {
+      active =
+        routes["system"]?.node == id
+        ? routes["system"] : routes.keys.sorted().compactMap { routes[$0] }.first { $0.node == id }
+    }
+    if active?.verified == true, active?.node == id {
+      return readings[id]?[active?.ingress ?? "ordinary"]
+        ?? active?.ms.map { Reading(at: 0, ms: $0) }
+    }
+    return readings[id]?["ordinary"]
+  }
+  func ordered(_ list: [Server], in group: String?) -> [Server] {
+    let byDelay = order == .latency
+    let values: [String: Int] =
+      byDelay
+      ? Dictionary(
+        uniqueKeysWithValues: list.compactMap { server in
+          reading(server.id, in: group)?.ms.map { (server.id, $0) }
+        }) : [:]
+    return list.sorted { a, b in
+      if byDelay {
+        switch (values[a.id], values[b.id]) {
+        case (.some(let x), .some(let y)) where x != y: return descending ? x > y : x < y
+        case (.some, .none): return true
+        case (.none, .some): return false
+        default: break
+        }
+      }
+      let names = a.name.localizedStandardCompare(b.name)
+      if names != .orderedSame {
+        return names == (descending && !byDelay ? .orderedDescending : .orderedAscending)
+      }
+      let sources = a.source.localizedStandardCompare(b.source)
+      return sources == .orderedSame ? a.id < b.id : sources == .orderedAscending
+    }
+  }
+  var visible = true
   var onState: ((Bool, String) -> Void)?
-  var showWindow: ((Page) -> Void)?
   var onQuit: (() -> Void)?
-
-  init(core: Core) { self.core = core }
-  var running: Bool { stage != .stopped }
-  var canEdit: Bool { !running && !busy && !installing }
-  var lit: Bool { stage == .active && snapshot?.ready == true }
-  var settings: Preferences { profile.map { Preferences($0) } ?? Preferences() }
-  var port: Int { settings.port }
-  var status: String {
-    switch stage {
-    case .stopped: return "Stopped"
-    case .checking: return "Checking"
-    case .starting: return "Connecting"
-    case .stopping: return "Stopping"
-    case .active:
-      guard let s = snapshot else { return "Connecting" }
-      if !s.online { return "Offline" }
-      if !s.routed { return "Finding a route" }
-      if !s.ready { return "Awaiting rules" }
-      return "Running"
-    }
-  }
-  var path: String { snapshot?.warp.inUse == true ? "Via WARP" : "Standard route" }
-  var latency: String { snapshot?.lastProbeMs.map { "\($0) ms" } ?? "—" }
-  var current: String { snapshot?.node ?? (running ? "Verifying" : "Disconnected") }
-  var caption: String {
-    guard let s = snapshot else {
-      return settings.applications.isEmpty
-        ? "Explicit proxy" : "Selected apps · \(settings.applications.count)"
-    }
-    if !s.online { return "Waiting for the network to recover" }
-    if !s.routed { return "No routes available. Public requests are blocked." }
-    if s.capture.requested && !s.capture.attached {
-      return "Allow ProxyBridge in System Settings on first use"
-    }
-    return s.capture.attached ? "App rules loaded · \(path)" : "Explicit proxy · \(path)"
-  }
-  var filtered: [Node] {
-    let nodes = profile?.nodes ?? []
-    return search.isEmpty
-      ? nodes
-      : nodes.filter {
-        $0.name.localizedCaseInsensitiveContains(search)
-          || $0.protocolName.localizedCaseInsensitiveContains(search)
+  private var timer: Timer?
+  private var polling = false
+  private var previous: TimeInterval?
+  private var closing = false
+  private let core = Workspace()
+  var empty: [String] { groups.filter { $0.value.isEmpty }.keys.sorted { title($0) < title($1) } }
+  var owners: [Agent] {
+    let missing = groups.keys.filter { id in id != "system" && !agents.contains { $0.id == id } }
+    return agents
+      + missing.sorted().map {
+        Agent(
+          id: $0, title: $0, icon: "questionmark.square.dashed", targets: [],
+          scope: "Missing application")
       }
   }
-  var providerReady: Bool {
-    guard let version = providerVersion else { return false }
-    let parts = version.split(separator: ".")
-    return parts.count >= 2 && parts[0] == "4" && (Int(parts[1]) ?? 0) >= 3
+  func title(_ id: String) -> String {
+    id == "system" ? "System Route" : agents.first { $0.id == id }?.title ?? id
   }
+  func assigned(_ server: Server) -> [String] {
+    groups.filter { $0.value.contains(server.id) }.keys.map(title).sorted()
+  }
+  func follows(_ id: String) -> Bool { id != "system" && groups[id] == nil }
+  var effective: String { follows(page) ? "system" : page }
+  var current: RouteState? { routes[effective] }
+  var active: Server? { servers.first { $0.id == current?.node } }
   func refreshProvider() {
-    let plist = URL(fileURLWithPath: "/Applications/ProxyBridge.app/Contents/Info.plist")
-    guard let data = try? Data(contentsOf: plist),
-      let values = try? PropertyListSerialization.propertyList(from: data, format: nil)
-        as? [String: Any],
-      values["CFBundleIdentifier"] as? String == "com.interceptsuite.ProxyBridge"
+    guard let bundle = Bundle(path: "/Applications/ProxyBridge.app"),
+      bundle.bundleIdentifier == "com.interceptsuite.ProxyBridge",
+      let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
     else {
-      providerVersion = nil
+      providerReady = false
       return
     }
-    providerVersion = values["CFBundleShortVersionString"] as? String
+    providerReady =
+      version.hasPrefix("4.") && version.compare("4.3", options: .numeric) != .orderedAscending
+    if providerReady && waitingForInstaller && !busy && !closing { authorize() }
   }
-  func load() {
+  func load(state: URL = Core.bundled.state, resources: URL? = nil, discover: Bool = true) {
+    scanInstalled = discover
     refreshProvider()
-    if !core.hasProfile { return }
     busy = true
     Task {
       defer { busy = false }
-      do { profile = try await core.load() } catch { report(error) }
+      do {
+        let path = resources ?? Bundle.main.resourceURL!.appendingPathComponent("Coverage")
+        let response = try await core.open(state, resources: path, updates: resources == nil)
+        if response.authorized && (providerReady || !discover) { await unlock(response) }
+      } catch { report(error) }
     }
   }
-
+  private func unlock(_ response: Response) async {
+    guard response.authorized, !closing else { return }
+    if scanInstalled {
+      agents = await Task.detached(priority: .userInitiated) { Agent.discover() }.value
+    }
+    apply(response)
+    ready = true
+  }
+  func decline() {
+    guard !ready else { return }
+    waitingForInstaller = false
+    onDecline?(nil)
+  }
+  func authorize() {
+    guard !ready, !busy, !closing else { return }
+    waitingForInstaller = false
+    refreshProvider()
+    if !providerReady {
+      install()
+      return
+    }
+    busy = true
+    checkingAccess = true
+    Task {
+      defer {
+        busy = false
+        checkingAccess = false
+      }
+      do {
+        let result = try await core.call(["op": "authorize", "consent": true])
+        guard result.authorized && result.warp == true else {
+          throw CoreError("Approval was not confirmed.")
+        }
+        await unlock(result)
+      } catch {
+        report(error)
+        onDecline?(message)
+      }
+    }
+  }
+  func apply(_ r: Response, at now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+    if let s = r.servers { servers = s }
+    if let g = r.groups { groups = g }
+    if let l = r.level { coverage = l }
+    if let reason = r.warning { message = reason }
+    if let report = r.report { notice = report.summary }
+    if let last = previous, now - last > 0.2, now - last < 4 {
+      var samples = [String: Rates]()
+      for (id, v) in r.routes {
+        guard let old = routes[id], v.downloaded >= old.downloaded, v.uploaded >= old.uploaded
+        else { continue }
+        samples[id] = Rates(
+          down: Double(v.downloaded - old.downloaded) / (now - last),
+          up: Double(v.uploaded - old.uploaded) / (now - last))
+      }
+      rates = samples
+    } else {
+      rates = [:]
+    }
+    previous = r.running ? now : nil
+    running = r.running
+    routes = r.routes
+    readings = r.readings ?? [:]
+    onState?(running, running ? "Running" : "Stopped")
+    if !running {
+      timer?.invalidate()
+      timer = nil
+    } else if timer == nil {
+      timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+        Task { @MainActor in self?.poll() }
+      }
+    }
+  }
+  private func poll() {
+    guard running, !polling, !busy, !closing else { return }
+    polling = true
+    Task {
+      defer { polling = false }
+      do {
+        let response = try await core.call(["op": visible ? "status" : "health"])
+        if !busy && (visible || !response.running) { apply(response) }
+      } catch { report(error) }
+    }
+  }
   func report(_ error: Error) {
     message =
       (error as? CoreError)?.message
-      ?? "Check file permissions and the app version, then try again."
+      ?? "Could not apply the change. Check your files and permissions."
   }
-  func importFile() {
-    guard canEdit else { return }
-    let picker = NSOpenPanel()
-    picker.allowedContentTypes = [.yaml, .json]
-    picker.canChooseDirectories = false
-    picker.prompt = "Import Nodes"
-    guard picker.runModal() == .OK, let file = picker.url else { return }
-    do {
-      let meta = try file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
-      guard meta.isRegularFile == true, (meta.fileSize ?? 0) <= 4 * 1024 * 1024 else {
-        throw CoreError("Choose a local YAML file up to 4 MiB.")
-      }
-      try updateFile(file)
-    } catch { report(error) }
-  }
-  private func updateFile(_ file: URL) throws {
-    let handle = try FileHandle(forReadingFrom: file)
-    defer { try? handle.close() }
-    let bytes = try handle.read(upToCount: 4 * 1024 * 1024 + 1) ?? Data()
-    update(.yaml(bytes))
-  }
-  func update(_ source: Source, prefs: Preferences? = nil) {
-    guard canEdit else { return }
-    let next = prefs ?? settings
+  func send(_ command: [String: Any], data: Data = Data(), undo: Move? = nil) {
+    guard ready, !busy, !closing else { return }
     busy = true
     message = nil
+    notice = nil
     Task {
       defer { busy = false }
       do {
-        let previous = profile
-        let saved = try await core.update(source, next)
-        profile = saved
-        if previous == nil { page = .overview }
-        if saved.skipped > 0 {
-          message =
-            "Imported \(saved.nodes.count). Skipped \(saved.skipped) incompatible \(saved.skipped == 1 ? "entry" : "entries")."
+        let r = try await core.call(command, data: data)
+        apply(r)
+        lastMove = undo
+        if page != "settings" && page != "system" && !owners.contains(where: { $0.id == page }) {
+          page = "system"
         }
-      } catch { report(error) }
-    }
-  }
-  func select(_ name: String, warp: Bool = false) {
-    guard !busy, stage == .active, let service else { return }
-    selectionEpoch += 1
-    let epoch = selectionEpoch
-    busy = true
-    message = nil
-    Task {
-      defer { if selectionEpoch == epoch { busy = false } }
-      do { try await service.select(name, warp: warp) } catch {
-        if selectionEpoch == epoch { report(error) }
+      } catch {
+        report(error)
+        if let r = try? await core.call(["op": "read"]) { apply(r) }
       }
     }
   }
-
-  func pickApp() {
-    guard canEdit else { return }
-    let picker = NSOpenPanel()
-    picker.allowedContentTypes = [.applicationBundle]
-    picker.directoryURL = URL(fileURLWithPath: "/Applications")
-    picker.allowsMultipleSelection = false
-    picker.prompt = "Add App"
-    guard picker.runModal() == .OK, let url = picker.url else { return }
-    guard let id = Bundle(url: url)?.bundleIdentifier else {
-      message = "Could not read the bundle ID. Enter the process name instead."
+  func move(_ id: String, group: String, enabled: Bool) {
+    guard servers.contains(where: { $0.id == id }),
+      group == "system" || owners.contains(where: { $0.id == group })
+    else { return }
+    var ids = groups[group] ?? []
+    guard ids.contains(id) != enabled else { return }
+    if group == "com.microsoft.VSCode" && enabled && follows(group) {
+      proposedHost = (group, id)
+      sheet = .host
       return
     }
-    addApp(id)
+    if enabled { ids.append(id) } else { ids.removeAll { $0 == id } }
+    set(group, ids)
   }
-  func addApp(_ name: String) {
-    guard canEdit else { return }
-    var next = settings
-    let id = name.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !id.isEmpty && next.applications.count < 32 else {
-      message = "Select between 1 and 32 targets."
-      return
-    }
-    guard !next.applications.contains(where: { $0.caseInsensitiveCompare(id) == .orderedSame })
-    else {
-      message = "This app is already on the list."
-      return
-    }
-    if next.applications.isEmpty { next.trial = 30 }
-    next.applications.append(id)
-    update(.reuse, prefs: next)
+  func set(_ group: String, _ ids: [String]?, allowUndo: Bool = true) {
+    let move = allowUndo ? Move(group: group, before: groups[group]) : nil
+    send(["op": "group", "group": group, "members": ids as Any? ?? NSNull()], undo: move)
   }
-  func removeApp(_ id: String) {
-    var next = settings
-    next.applications.removeAll { $0 == id }
-    if next.applications.isEmpty { next.trial = nil }
-    update(.reuse, prefs: next)
-  }
-  func changeWarp(_ mode: String) {
-    guard canEdit, profile != nil else { return }
-    intendedWarp = mode
-    if mode == "off" { setWarp(consented: false) } else { panel = .terms }
-  }
-  func setWarp(consented: Bool) {
-    guard intendedWarp == "off" || consented else { return }
-    consent = consented
-    var next = settings
-    next.warp = intendedWarp
-    update(.reuse, prefs: next)
-  }
+  func undo() { if let m = lastMove { set(m.group, m.before, allowUndo: false) } }
   func toggle() {
+    guard ready, !busy else { return }
     if running {
-      stop()
+      send(["op": "stop"])
       return
     }
-    guard canEdit, profile != nil else {
-      showWindow?(.overview)
+    if !empty.isEmpty {
+      sheet = .empty
+      return
+    }
+    if let missing = owners.first(where: \.missing) {
+      page = missing.id
+      message = "Reinstall this application or choose Use System Route."
       return
     }
     refreshProvider()
-    if settings.warp == "auto" && !consent && !core.hasWarpDevice {
-      showWindow?(.settings)
-      changeWarp("auto")
+    guard providerReady else {
+      ready = false
       return
     }
-    if !settings.applications.isEmpty {
-      showWindow?(.applications)
-      panel = providerReady ? .enable : .install
-      return
-    }
-    start()
+    let targets = Dictionary(uniqueKeysWithValues: agents.map { ($0.id, $0.targets) })
+    send(["op": "start", "owners": targets])
   }
-
-  func start(confirmedApps: Bool = false) {
-    guard !closing, canEdit, let profile else { return }
-    guard settings.applications.isEmpty || confirmedApps else { return }
-    stage = .checking
-    let token = UUID()
-    attempt = token
-    message = nil
-    Task { [self] in
-      do {
-        // The engine checks the provider and binds the port once, under its instance lock.
-        // Ignore a queued start if the user already stopped or restarted.
-        guard token == attempt && stage == .checking && !closing else { return }
-        let saved = try await core.load()
-        guard token == attempt && stage == .checking && !closing else { return }
-        guard saved.nodes == profile.nodes && Preferences(saved) == Preferences(profile) else {
-          self.profile = saved
-          throw CoreError("The profile changed. Review the apps and port before starting.")
-        }
-        let runner = Service(core: core, consent: consent && settings.warp != "off")
-        let owner = runner.id
-        service = runner
-        stage = .starting
-        history = History()
-        try runner.start(
-          event: { [weak self] value in
-            guard let self, service?.id == owner, stage != .stopping else { return }
-            snapshot = value
-            stage = .active
-            onState?(lit, status)
-          },
-          finish: { [weak self] problem in
-            guard let self, service?.id == owner else { return }
-            self.ended(problem)
-          })
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-          Task { @MainActor in
-            guard let self, let sample = self.snapshot?.traffic else { return }
-            self.history.sample(sample, at: ProcessInfo.processInfo.systemUptime)
-          }
-        }
-      } catch { if token == attempt && (stage == .checking || stage == .starting) { ended(error) } }
-    }
-  }
-  func stop() {
-    guard running, stage != .stopping else { return }
-    selectionEpoch += 1
-    busy = false
-    if let service {
-      stage = .stopping
-      onState?(false, status)
-      service.stop()
-    } else {
-      ended(nil)
-    }
-  }
-  private func ended(_ error: Error?) {
-    let stageBeforeExit = stage
-    attempt = UUID()
-    timer?.invalidate()
-    timer = nil
-    service = nil
-    snapshot = nil
-    history = History()
-    selectionEpoch += 1
-    busy = false
-    stage = .stopped
-    onState?(false, status)
-    if let error {
-      report(error)
-    } else if !closing && settings.trial != nil && stageBeforeExit == .active {
-      message = "The app routing session ended and the proxy stopped."
-    }
-    if closing { onQuit?() }
-  }
-  func quit() {
-    closing = true
-    message = nil
-    if running { stop() } else { onQuit?() }
-  }
-
-  func copyEndpoint() {
-    NSPasteboard.general.clearContents()
-    NSPasteboard.general.setString("socks5h://127.0.0.1:\(port)", forType: .string)
-  }
-  func getProvider() {
-    guard !running && !installing else { return }
-    installing = true
+  func install() {
+    busy = true
     Task {
-      defer { installing = false }
+      defer { busy = false }
       do {
-        let file = try await Provider.download()
+        let file = try await Provider.installer()
+        waitingForInstaller = true
         guard NSWorkspace.shared.open(file) else {
           throw CoreError("Could not open the installer.")
         }
-      } catch { report(error) }
+      } catch {
+        waitingForInstaller = false
+        report(error)
+        onDecline?(message)
+      }
+    }
+  }
+  func quit() {
+    closing = true
+    timer?.invalidate()
+    message = nil
+    Task {
+      do { try await core.close() } catch { report(error) }
+      onQuit?()
     }
   }
 }

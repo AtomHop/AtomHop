@@ -4,12 +4,6 @@ import CryptoKit
 // Users can ask the app to open the system installer. Only
 // the provider's unmodified, pinned and notarized package is eligible.
 enum Provider {
-  static let site = URL(
-    string: "https://github.com/InterceptSuite/ProxyBridge/releases/tag/v4.3.0_Macos")!
-  static let package = URL(
-    string:
-      "https://github.com/InterceptSuite/ProxyBridge/releases/download/v4.3.0_Macos/ProxyBridge-v4.3.0-Universal-Installer.pkg"
-  )!
   static let digest = "acc5c06c8a06ebe8d7ef99d3472bc0dbc2e15e7651c7a1191de81af668e457d2"
   static func validate(_ file: URL) throws {
     let metadata = try file.resourceValues(forKeys: [
@@ -40,30 +34,11 @@ enum Provider {
       throw CoreError("macOS could not verify the installer signature and notarization.")
     }
   }
-  static func download() async throws -> URL {
-    let config = URLSessionConfiguration.ephemeral
-    config.timeoutIntervalForRequest = 25
-    config.timeoutIntervalForResource = 90
-    config.httpCookieStorage = nil
-    let session = URLSession(configuration: config)
-    defer { session.finishTasksAndInvalidate() }
-    let (file, response) = try await session.download(from: package)
-    guard (response as? HTTPURLResponse)?.statusCode == 200, response.url?.scheme == "https" else {
-      throw CoreError("Download failed. Check your connection or visit the official release page.")
+  static func installer() async throws -> URL {
+    guard let url = Bundle.main.url(forResource: "ProxyBridge", withExtension: "pkg") else {
+      throw CoreError("The signed installer is missing. Reinstall AtomHop.")
     }
-    let fm = FileManager.default
-    let folder = fm.temporaryDirectory.appendingPathComponent(
-      "io.atomhop." + UUID().uuidString, isDirectory: true)
-    try fm.createDirectory(
-      at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-    let installer = folder.appendingPathComponent(package.lastPathComponent)
-    do {
-      try fm.moveItem(at: file, to: installer)
-      try validate(installer)
-      return installer
-    } catch {
-      try? fm.removeItem(at: folder)
-      throw error
-    }
+    try validate(url)
+    return url
   }
 }

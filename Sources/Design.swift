@@ -23,6 +23,7 @@ struct Paint {
   var orange: Color { color(0xE6631B, 0xFF9B51) }
   var selected: Color { color(0xD8E9EC, 0x28464B) }
   var inner: Color { color(0xF1F2F5, 0x38393D) }
+  var signal: Color { color(0xFF3D30, 0xFF5448) }
   var title: Color { color(0x191A1E, 0xF4F5F7) }
 }
 extension View {

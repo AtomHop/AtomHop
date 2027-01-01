@@ -103,6 +103,168 @@ import SwiftUI
     print("view", name, rep.pixelsWide, rep.pixelsHigh)
   }
 
+  @MainActor static func workspace(dir: URL, resources: URL, pictures: Bool) async throws {
+    let m = WorkspaceModel()
+    let path = dir.appendingPathComponent("library")
+    // No real provider or Cloudflare enrollment runs in the UI fixture.
+    for attempt in 0..<2 {
+      let denied = WorkspaceModel()
+      var declined = false
+      var closed = false
+      denied.onDecline = { _ in declined = true }
+      denied.onQuit = { closed = true }
+      denied.load(state: path, resources: resources, discover: false)
+      try await until("approval prompt") { !denied.busy }
+      precondition(!denied.ready && !denied.running && denied.servers.isEmpty)
+      if pictures && attempt == 0 { try await render(Root(m: denied), "Access") }
+      denied.toggle()
+      denied.decline()
+      precondition(declined && !denied.running)
+      denied.quit()
+      try await until("exit on decline") { closed }
+    }
+    let locked = Workspace()
+    let initial = try await locked.open(path, resources: resources, updates: false)
+    precondition(!initial.authorized && initial.servers == nil)
+    for request in [["op": "start"], ["op": "import"], ["op": "authorize"]] {
+      do {
+        _ = try await locked.call(request)
+        fatalError("Unapproved operation succeeded")
+      } catch is CoreError {}
+    }
+    try await locked.close()
+    let receipt = path.appendingPathComponent("access-v1.json")
+    precondition(
+      FileManager.default.createFile(
+        atPath: receipt.path, contents: Data("true".utf8), attributes: [.posixPermissions: 0o600]))
+    print("First launch, decline, repeat prompt and core access checks passed")
+    m.agents = [
+      Agent(
+        id: "codex", title: "Codex", icon: "chevron.left.forwardslash.chevron.right",
+        targets: ["org.example.codex"], scope: "Entire app and embedded tools"),
+      Agent(id: "claude", title: "Claude Code", icon: "asterisk", targets: ["org.example.claude"]),
+      Agent(
+        id: "editor", title: "VS Code", icon: "curlybraces", targets: ["org.example.editor"],
+        scope: "Entire app, including Codex and Claude Code"),
+      Agent(id: "agy", title: "Antigravity", icon: "triangle", targets: ["org.example.agy"]),
+    ]
+    m.load(state: path, resources: resources, discover: false)
+    try await until("workspace open") { !m.busy }
+    guard m.ready, m.coverage == .balanced else { throw CoreError(m.message ?? "workspace") }
+    if pictures { try await render(Root(m: m), "Welcome") }
+    let names = [
+      "Tokyo 01", "Singapore", "Los Angeles", "Frankfurt", "London", "Osaka", "Seoul", "Toronto",
+      "New York", "Paris", "Stockholm", "Melbourne",
+    ]
+    var rows = [[String: Any]]()
+    for (i, title) in names.enumerated() {
+      let kind = ["trojan", "anytls", "hysteria2"][i % 3]
+      rows.append([
+        "name": title, "server": "127.0.0.1", "type": kind, "port": 15000 + i,
+        "password": "fixture-only",
+      ])
+    }
+    let bytes = try JSONSerialization.data(withJSONObject: [
+      "proxies": rows, "rules": ["MATCH,DIRECT"],
+    ])
+    m.send(["op": "import", "group": "Pacific"], data: bytes)
+    try await until("import") { !m.busy }
+    guard m.servers.count == 12, m.empty == ["system"] else {
+      throw CoreError(m.message ?? "catalog")
+    }
+    let ids = m.servers.map(\.id)
+    m.toggle()
+    precondition(m.sheet == .empty && !m.running)
+    m.sheet = nil
+    m.set("system", Array(ids.prefix(3)))
+    try await until("system") { !m.busy }
+    m.move(ids[0], group: "codex", enabled: true)
+    try await until("agent") { !m.busy }
+    precondition(m.groups["codex"] == [ids[0]] && m.groups["system"]?.count == 3)
+    m.move(ids[0], group: "codex", enabled: false)
+    try await until("empty agent") { !m.busy }
+    precondition(!m.follows("codex") && m.empty == ["codex"])
+    m.toggle()
+    precondition(m.sheet == .empty && !m.running)
+    m.sheet = nil
+    m.undo()
+    try await until("undo") { !m.busy }
+    precondition(m.groups["codex"] == [ids[0]])
+    m.send(["op": "coverage", "level": "extended"])
+    try await until("slider") { !m.busy }
+    precondition(m.coverage == .extended)
+    m.send(["op": "import", "group": "Pacific"], data: bytes)
+    try await until("merge") { !m.busy }
+    precondition(m.coverage == .extended && m.servers.count == 12)
+    m.notice = nil
+    let memberships = m.groups
+    m.readings = [
+      ids[0]: ["ordinary": Reading(at: 1, ms: 40)], ids[1]: ["ordinary": Reading(at: 1, ms: 9)],
+      ids[2]: ["ordinary": Reading(at: 1, ms: nil)],
+    ]
+    m.order = .latency
+    m.descending = false
+    precondition(Array(m.ordered(m.servers, in: nil).prefix(2).map(\.id)) == [ids[1], ids[0]])
+    m.descending = true
+    precondition(Array(m.ordered(m.servers, in: "system").prefix(2).map(\.id)) == [ids[0], ids[1]])
+    m.order = .name
+    precondition(m.ordered(m.servers, in: nil).first?.name == "Toronto")
+    m.descending = false
+    precondition(m.ordered(m.servers, in: "codex").first?.name == "Frankfurt")
+    precondition(m.groups == memberships && m.servers.map(\.id) == ids)
+    precondition(m.servers.matching("SINGAPORE").map(\.id) == [ids[1]])
+    print(
+      "Name and latency sort, reverse order, unknowns last, search and membership isolation passed")
+    m.readings = [:]
+    if pictures {
+      try await render(Root(m: m), "Stopped")
+      m.page = "settings"
+      try await render(Root(m: m), "Configuration")
+      try await render(WorkspaceSheet(m: m, kind: .importYAML), "Import", width: 452, height: 320)
+      m.page = "system"
+      m.running = true
+      m.routes = [
+        "system": RouteState(
+          node: ids[0], ms: 36, ingress: "ordinary", reason: "available", online: true,
+          verified: true, observed: true, uploaded: 10, downloaded: 15),
+        "codex": RouteState(
+          node: nil, ms: nil, ingress: nil, reason: "unavailable", online: true, verified: false,
+          observed: false, uploaded: 0, downloaded: 0),
+      ]
+      m.rates = ["system": Rates(down: 2_671_456, up: 110124)]
+      for (i, id) in ids.enumerated() {
+        m.readings[id] = ["ordinary": Reading(at: 1, ms: 36 + i * 13)]
+      }
+      m.order = .latency
+      try await render(Root(m: m), "System")
+      try await render(Root(m: m), "System-Dark", dark: true)
+      m.page = "settings"
+      try await render(Root(m: m), "Configuration-Latency", dark: true)
+      m.page = "codex"
+      try await render(Root(m: m), "Agent")
+      m.page = "editor"
+      try await render(Root(m: m), "Inherited", width: 930, height: 620)
+      m.running = false
+    }
+    m.set("codex", nil)
+    try await until("inherit") { !m.busy }
+    precondition(m.follows("codex"))
+    m.send(["op": "remove", "id": ids[0]])
+    try await until("remove server") { !m.busy }
+    precondition(m.groups["system"] == Array(ids[1...2]))
+    var done = false
+    m.onQuit = { done = true }
+    m.quit()
+    try await until("close library") { done }
+    let fresh = Workspace()
+    let read = try await fresh.open(path, resources: resources, updates: false)
+    precondition(read.level == .extended && read.groups == m.groups && read.servers?.count == 11)
+    let again = try await fresh.call(["op": "import", "group": "Pacific"], data: bytes)
+    precondition(again.report?.deleted == 1 && again.servers?.count == 11)
+    try await fresh.close()
+    print("Workspace import, sharing, empty route, undo, coverage, removal and reopen passed")
+  }
+
   @MainActor static func run() async throws {
     let env = ProcessInfo.processInfo.environment
     precondition(env["ATOMHOP_DESKTOP_TEST"] == "1" && getuid() != 0)
@@ -114,9 +276,12 @@ import SwiftUI
     let m = Model(core: core)
     let bundle = app.deletingLastPathComponent().deletingLastPathComponent()
     let plist = try Data(contentsOf: bundle.appendingPathComponent("Info.plist"))
-    let metadata = try PropertyListSerialization.propertyList(from: plist, format: nil) as? [String: Any]
+    let metadata =
+      try PropertyListSerialization.propertyList(from: plist, format: nil) as? [String: Any]
     precondition(metadata?["AtomHopRelease"] as? String == Core.version)
-    precondition(!FileManager.default.fileExists(atPath: bundle.appendingPathComponent("Helpers").path))
+    precondition(
+      !FileManager.default.fileExists(atPath: bundle.appendingPathComponent("Helpers").path))
+    try Provider.validate(bundle.appendingPathComponent("Resources/ProxyBridge.pkg"))
     let wrong = dir.appendingPathComponent("wrong.pkg")
     try Data("not an installer".utf8).write(to: wrong)
     do {
@@ -125,7 +290,9 @@ import SwiftUI
     } catch is CoreError {}
     if let pkg = env["CHECK_VENDOR_PACKAGE"] { try Provider.validate(URL(fileURLWithPath: pkg)) }
     precondition(!m.lit && !m.running)
-    if env["SNAPSHOTS"] == "1" { try await render(Root(m: m), "Welcome") }
+    try await workspace(
+      dir: dir, resources: bundle.appendingPathComponent("Resources/Coverage"),
+      pictures: env["SNAPSHOTS"] == "1")
     var prefs = Preferences()
     prefs.port = port
     let data = Data(
@@ -165,22 +332,6 @@ import SwiftUI
     m.toggle()
     precondition(!m.running && (m.panel == .install || m.panel == .enable))
     m.panel = nil
-    if env["SNAPSHOTS"] == "1" {
-      m.page = .applications
-      try await render(Root(m: m), "Applications")
-      m.page = .settings
-      try await render(Root(m: m), "Settings")
-      // Render the read-only state of every prompt. Never confirm a system action.
-      let prompts: [(Panel, String)] = [
-        (.application, "AddProcess"), (.subscription, "Subscription"), (.enable, "AppConsent"),
-        (.terms, "WarpConsent"), (.install, "Installer"),
-      ]
-      for (kind, name) in prompts {
-        let sheet = Sheet(m: m, kind: kind).background(Color(nsColor: .windowBackgroundColor))
-        try await render(sheet, name, width: 440, height: 420)
-      }
-      precondition(!m.running && !m.installing && !core.hasWarpDevice)
-    }
     m.removeApp("org.example.fixture")
     try await until("remove") { !m.busy }
     precondition(
@@ -216,8 +367,9 @@ import SwiftUI
       _ = try await core.update(.reuse, changed)
       fatalError("owner lock bypassed")
     } catch is CoreError {}
-    precondition(!FileManager.default.fileExists(
-      atPath: core.state.appendingPathComponent("control.sock").path))
+    precondition(
+      !FileManager.default.fileExists(
+        atPath: core.state.appendingPathComponent("control.sock").path))
     m.select("unknown-exit")
     try await until("invalid route rejected") { !m.busy }
     precondition(m.message != nil && m.running && !m.lit)
@@ -256,43 +408,6 @@ import SwiftUI
     m.search = "tRojan"
     precondition(m.filtered.count == 1)
     m.search = ""
-    if env["SNAPSHOTS"] == "1" {
-      try await render(Root(m: m), "Stopped")
-      let sample = Data(
-        """
-        {"schema":1,"version":"\(Core.version)","service":"running","online":true,"mixed_port":17897,
-          "selection":"auto","node":"Tokyo","ingress":"ordinary","proxy_state":"verified",
-          "switch_reason":"startup","last_probe_ms":36,"healthy":2,
-          "warp":{"state":"disabled","identity_ready":false,"in_use":false,"healthy_candidates":0},
-          "capture":{"phase":"explicit","requested":false,"attached":false,"verified":false},
-          "traffic":{"uploaded":1200,"downloaded":8200,"active_tcp":3},
-          "connections":{"explicit":5,"udp":1,"rejected":0}}
-        """.utf8)
-      m.snapshot = try Core.decoder().decode(Snapshot.self, from: sample)
-      var preview = prefs
-      preview.port = 17897
-      m.profile = try await core.update(.reuse, preview)
-      m.stage = .active
-      precondition(m.lit)
-      var history = History()
-      var down: UInt64 = 0
-      var up: UInt64 = 0
-      for n in 1...33 {
-        down += UInt64((n * 41941) % 325807 + (n % 7) * 51799)
-        up += UInt64((n * 31457) % 180101)
-        history.sample(
-          Snapshot.Traffic(uploaded: up, downloaded: down, activeTcp: 3), at: Double(n))
-      }
-      precondition(history.down.count == 32)
-      m.history = history
-      try await render(Root(m: m), "Overview")
-      try await render(Root(m: m), "Overview-Dark", dark: true)
-      try await render(QuickPanel(m: m), "Menu", width: 354, height: 300)
-      try await render(QuickPanel(m: m), "Menu-Dark", dark: true, width: 354, height: 300)
-      m.page = .routes
-      try await render(Root(m: m), "Routes")
-      m.stage = .stopped
-    }
     if env["ATOMHOP_CHECK_WINDOW"] == "1" { try await windowCheck(app: app) }
   }
 }

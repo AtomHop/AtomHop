@@ -1,103 +1,131 @@
-import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
-struct Sheet: View {
-  @ObservedObject var m: Model
-  let kind: Panel
-  @State private var text = ""
-  @Environment(\.dismiss) var dismiss
-  @Environment(\.colorScheme) var scheme
-  private var title: String {
-    switch kind {
-    case .application: return "Add a process"
-    case .subscription: return "Add a subscription"
-    case .enable: return "Enable app routing"
-    case .terms: return "Enable WARP on this Mac"
-    case .install: return "Install ProxyBridge"
+struct WorkspaceSheet: View {
+  @ObservedObject var m: WorkspaceModel
+  let kind: Dialog
+  @State private var file: URL?
+  @State private var url = ""
+  @State private var group = ""
+  @State private var restore = false
+  @State private var remote = false
+  @State private var error: String?
+  var insecure: Bool { url.lowercased().hasPrefix("http://") }
+  var host: String? { URL(string: url)?.host }
+  var source: String { remote ? host ?? "" : file?.deletingPathExtension().lastPathComponent ?? "" }
+  var valid: Bool {
+    if !remote { return file != nil }
+    guard let value = URL(string: url), let scheme = value.scheme?.lowercased() else {
+      return false
+    }
+    return ["http", "https"].contains(scheme) && host != nil && value.user == nil
+      && value.password == nil && value.fragment == nil
+  }
+  func pick() {
+    let picker = NSOpenPanel()
+    picker.allowedContentTypes = [.yaml, .json]
+    picker.canChooseDirectories = false
+    if picker.runModal() == .OK {
+      file = picker.url
+      error = nil
     }
   }
-  private var action: String {
-    switch kind {
-    case .application: return "Add a process"
-    case .subscription: return "Import nodes"
-    case .enable: return m.settings.trial.map { "Try for \($0) seconds" } ?? "Enable routing"
-    case .terms: return "Agree and enable"
-    case .install: return "Download and open installer"
+  func submit() {
+    let bytes: Data
+    if remote {
+      bytes = Data(url.utf8)
+    } else {
+      do {
+        guard let file, try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
+        else { throw CoreError("Choose a regular file.") }
+        let handle = try FileHandle(forReadingFrom: file)
+        defer { try? handle.close() }
+        bytes = try handle.read(upToCount: 4 * 1024 * 1024 + 1) ?? Data()
+      } catch {
+        self.error = "Could not read this file."
+        return
+      }
     }
+    let name = group.isEmpty ? source : group
+    url = ""
+    m.sheet = nil
+    m.page = "settings"
+    m.send(
+      [
+        "op": "import", "group": name, "remote": remote, "allowHTTP": remote && insecureURL(bytes),
+        "restore": restore,
+      ], data: bytes)
+  }
+  func insecureURL(_ data: Data) -> Bool {
+    String(decoding: data, as: UTF8.self).lowercased().hasPrefix("http://")
   }
   var body: some View {
-    let p = Paint(scheme)
-    VStack(alignment: .leading, spacing: 16) {
-      Brand(width: 38)
-      Text(title).font(.system(size: 21, weight: .semibold))
-      Group {
-        switch kind {
-        case .application:
-          Text(
-            "Enter the exact bundle ID or executable name. Omit paths, wildcards and separators.")
-          TextField("org.example.agent", text: $text).textFieldStyle(.roundedBorder).controlSize(
-            .large)
-        case .subscription:
-          Text(
-            "Enter an HTTPS URL that returns a YAML node list. AtomHop imports only the nodes and ignores routing rules."
-          )
-          SecureField("https://…", text: $text).textFieldStyle(.roundedBorder).controlSize(.large)
-          Text("AtomHop uses this URL for one download and does not save it.").font(
-            .system(size: 12)
-          ).foregroundStyle(p.muted)
-        case .terms:
-          Text(
-            "Auto mode can connect to your node through Cloudflare WARP. If this Mac has no device identity, AtomHop will register one with Cloudflare at the next start and store the device key locally."
-          )
-          Link(
-            "Read the Cloudflare Application Terms",
-            destination: URL(string: "https://www.cloudflare.com/application/terms/")!)
-          Text("By continuing, you accept these terms and authorize registration on this Mac.")
-            .foregroundStyle(p.muted)
-        case .enable:
-          Text(
-            "AtomHop will load temporary rules for the selected apps (\(m.settings.applications.count)) through the official ProxyBridge CLI. On first use, macOS asks you to approve the ProxyBridge system extension and network configuration."
-          )
-          Text(
-            "This turns off the ProxyBridge DNS proxy. Avoid running other network tools or force quitting ProxyBridge."
-          ).foregroundStyle(p.muted)
-          if let seconds = m.settings.trial {
+    VStack(alignment: .leading, spacing: 17) {
+      switch kind {
+      case .importYAML:
+        Text("Import YAML").font(.title2.bold())
+        Picker("Source", selection: $remote) {
+          Text("Local File").tag(false)
+          Text("URL").tag(true)
+        }.pickerStyle(.segmented).labelsHidden()
+        if remote {
+          SecureField("HTTP or HTTPS URL", text: $url)
+          if insecure {
             Label(
-              "Stops automatically \(seconds) seconds after the rules are ready.",
-              systemImage: "timer"
-            ).foregroundStyle(p.teal)
+              "HTTP is unencrypted. Anyone on the network may read or change this file.",
+              systemImage: "exclamationmark.triangle"
+            ).foregroundStyle(.orange)
           }
-        case .install:
-          Text(
-            "Only app routing needs ProxyBridge. It is a separately installed, signed component. You manage your routes in AtomHop."
-          )
-          Text(
-            "AtomHop will download the official 4.3.0 package and verify its checksum and Apple notarization before opening Installer. You approve installation and extension access. If you rely on an existing proxy, keep using the explicit mode."
-          )
-          Link("View ProxyBridge releases", destination: Provider.site)
+        } else {
+          HStack {
+            Button("Choose File…") { pick() }
+            Text(file?.lastPathComponent ?? "No file selected").lineLimit(1)
+          }
         }
-      }.lineSpacing(3).fixedSize(horizontal: false, vertical: true)
-      HStack {
-        Spacer()
-        Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-        Button(action) { commit() }.keyboardShortcut(.defaultAction)
-          .buttonStyle(.borderedProminent)
-          .disabled(
-            (kind == .application || kind == .subscription)
-              && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-      }.padding(.top, 5)
-    }.padding(26).frame(width: 440).tint(p.accent)
+        LabeledContent("Group name") {
+          TextField(source.isEmpty ? "File name or host" : source, text: $group)
+        }
+        Toggle("Restore previously removed servers", isOn: $restore)
+        Text(
+          "New servers appear in Other Servers. Existing routes and imported servers stay unchanged."
+        ).foregroundStyle(.secondary)
+        if let error { Text(error).foregroundStyle(.red) }
+        HStack {
+          cancel
+          Spacer()
+          Button(remote && insecure ? "Import over HTTP" : "Import") { submit() }.disabled(
+            !valid || m.busy
+          ).keyboardShortcut(.defaultAction)
+        }
+      case .empty:
+        Text("Choose a server for each route").font(.title2.bold())
+        Text("Routing is off. Open each empty route to add an enabled server.")
+        ForEach(m.empty, id: \.self) { id in
+          Button {
+            m.sheet = nil
+            m.page = id
+          } label: {
+            Label(m.title(id), systemImage: "arrow.right.circle")
+          }.buttonStyle(.link)
+        }
+        cancel
+      case .host:
+        Text("Route all of VS Code?").font(.title2.bold())
+        Text(
+          "Installed extensions may use separate helpers. This choice includes the whole editor and its bundled processes. Independent tools keep their own routes."
+        )
+        HStack {
+          cancel
+          Spacer()
+          Button("Use entire app") {
+            m.sheet = nil
+            if let (group, id) = m.proposedHost { m.set(group, [id]) }
+            m.proposedHost = nil
+          }
+        }
+
+      }
+    }.padding(26).frame(width: 452).fixedSize(horizontal: false, vertical: true)
   }
-  private func commit() {
-    let value = text
-    text = ""
-    dismiss()
-    switch kind {
-    case .application: m.addApp(value)
-    case .subscription: m.update(.subscription(value))
-    case .terms: m.setWarp(consented: true)
-    case .enable: m.start(confirmedApps: true)
-    case .install: m.getProvider()
-    }
-  }
+  var cancel: some View { Button("Cancel") { m.sheet = nil }.keyboardShortcut(.cancelAction) }
 }

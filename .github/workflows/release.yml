@@ -61,7 +61,7 @@ jobs:
 
           The [Homebrew formula](https://github.com/AtomHop/homebrew-tap) verifies the Swift source and the precompiled Rust library. It links one application executable on your Mac. The library and checksum below are build inputs for Homebrew. You can install without a Rust toolchain or the full Xcode app.
 
-          Run `atomhop` to open the app again. Only routing selected apps requires the official ProxyBridge component and macOS approval.
+          Run `atomhop` to open the app again. First launch requires ProxyBridge, macOS network approval and acceptance of the Cloudflare Application Terms.
           NOTES
             gh release create "$TAG" --verify-tag --prerelease --title "AtomHop $TAG" \
               --notes-file notes.md "$core" "$core.sha256"
