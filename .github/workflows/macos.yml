@@ -30,11 +30,21 @@ jobs:
           sw_vers -productVersion
           xcrun swiftc --version
           rustup toolchain install 1.90.0 --profile minimal --target aarch64-apple-darwin
+          export CFLAGS="-ffile-prefix-map=$HOME/.cargo=/cargo -ffile-prefix-map=$GITHUB_WORKSPACE=/src"
           bash Scripts/fetch-core.sh build
+      - name: Package and restore the Homebrew link inputs
+        run: |
+          set -euo pipefail
+          python3 -I Scripts/package-core.py build/core dist
+          (cd dist && shasum -a 256 -c *.tar.gz.sha256)
+          mkdir build/verified
+          tar xzf dist/*.tar.gz -C build/verified
+          diff -qr build/core build/verified/core
+          (cd build/verified/core && shasum -a 256 -c SHA256SUMS)
       - name: Build a standalone application and validate the archive
         run: |
           set -euo pipefail
-          bash Scripts/build.sh build/core dist
+          bash Scripts/build.sh build/verified/core dist
           (cd dist && shasum -a 256 -c *.zip.sha256)
           ditto -xk dist/*.zip build/unpacked
           diff -qr dist/AtomHop.app build/unpacked/AtomHop.app
@@ -43,12 +53,14 @@ jobs:
           test -x build/unpacked/AtomHop.app/Contents/MacOS/AtomHop
           /usr/bin/codesign --verify --deep --strict build/unpacked/AtomHop.app
       - name: Check the packaged window and test the in-process engine on loopback
-        run: bash Scripts/test.sh build/unpacked/AtomHop.app build/core --snapshots build/screens --hosted-window
+        run: bash Scripts/test.sh build/unpacked/AtomHop.app build/verified/core --snapshots build/screens --hosted-window
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: atomhop-desktop-arm64
           path: |
             dist/*.zip
             dist/*.zip.sha256
+            dist/*.tar.gz
+            dist/*.tar.gz.sha256
           if-no-files-found: error
           retention-days: 14

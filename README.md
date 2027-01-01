@@ -25,7 +25,7 @@ On an Apple Silicon Mac with [Homebrew](https://brew.sh/) on your shell path and
 brew install atomhop/tap/atomhop-desktop && atomhop-desktop
 ```
 
-The [Homebrew formula](https://github.com/AtomHop/homebrew-tap) verifies both source archives, supplies Rust and builds the Swift app with the engine linked in. Allow several minutes for the first build. You can close Terminal when the window opens. For later launches, run `atomhop-desktop` or keep the app in your Dock.
+The [Homebrew formula](https://github.com/AtomHop/homebrew-tap) checks the SHA-256 hashes of the Swift source and a precompiled Rust static library. The Apple Command Line Tools compile the Swift UI and link the engine into a single executable. Homebrew installs the resulting app and a short launcher script. You can install without Rust or the full Xcode app. You can close Terminal when the window opens. For later launches, run `atomhop-desktop` or keep the app in your Dock.
 
 Homebrew manages the local build in `$(brew --prefix)/opt/atomhop-desktop/libexec/AtomHop.app`. It has a local ad hoc signature. Keep [macOS protections](https://support.apple.com/en-us/102445) enabled. If you installed an older cask, [remove that copy first](https://github.com/AtomHop/homebrew-tap#upgrade-or-remove). Desktop builds share a private profile.
 
@@ -68,7 +68,7 @@ Quit AtomHop before running `brew uninstall --formula atomhop/tap/atomhop-deskto
 
 ## Build and test
 
-For contributors running integration tests from a checkout, use an Apple Silicon Mac with Xcode, Python 3 and Rust 1.90.0. Start in this checkout with fresh `build` and `dist` directories.
+For contributors running integration tests from a checkout, use an Apple Silicon Mac with Apple Command Line Tools, Python 3 and Rust 1.90.0. Rust is only required to rebuild the engine. Start in this checkout with fresh `build` and `dist` directories.
 
 ```sh
 export RUSTUP_TOOLCHAIN=1.90.0
@@ -79,7 +79,7 @@ ditto -xk dist/*.zip build/unpacked
 bash Scripts/test.sh build/unpacked/AtomHop.app build/core --snapshots build/screens
 ```
 
-The build verifies the SHA-256 of a pinned engine source archive, uses the locked Rust dependencies with the CLI feature disabled, then links the static library into a single Swift executable. The desktop workflow keeps a temporary test archive. The [Homebrew workflow](https://github.com/AtomHop/homebrew-tap/actions/workflows/test.yml) separately tests the published install command, the visible window, relaunch and removal. Test executables, sample data and third-party system extensions stay outside the app.
+The build verifies the SHA-256 of a pinned engine source archive, uses the locked Rust dependencies with the CLI feature disabled, then links the static library into a single Swift executable. The desktop workflow packs the static library, header and license files with `Scripts/package-core.py`. It extracts the archive and uses those exact inputs for the app build and integration tests. The release workflow publishes the verified engine archive and its checksum. The [Homebrew workflow](https://github.com/AtomHop/homebrew-tap/actions/workflows/test.yml) tests the published install command, the visible window, relaunch, loopback proxying and removal. Test executables, sample data and third-party system extensions stay outside the app.
 
 The integration test runs under a regular user in a temporary directory with an independent watchdog and a 70-second limit. Repeat `--watch-pid PID` to monitor existing processes and network state. Optional `--vendor-package PATH` assesses a package without opening Installer.
 
