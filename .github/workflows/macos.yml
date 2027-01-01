@@ -17,28 +17,33 @@ permissions:
 jobs:
   app:
     runs-on: ${{ inputs.runner || 'macos-26' }}
-    timeout-minutes: 15
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: "1.90.0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Verify the toolchain and released Apple Silicon CLI
+      - name: Verify the shared engine source and build the static library
         run: |
           python3 -I Scripts/check-language.py
           sw_vers -productVersion
           xcrun swiftc --version
-          bash Scripts/fetch-cli.sh build
+          rustup toolchain install 1.90.0 --profile minimal --target aarch64-apple-darwin
+          bash Scripts/fetch-core.sh build
       - name: Build a standalone application and validate the archive
         run: |
           set -euo pipefail
-          bash Scripts/build.sh build/atomhop-v*-macos-arm64 dist
+          bash Scripts/build.sh build/core dist
           (cd dist && shasum -a 256 -c *.zip.sha256)
           ditto -xk dist/*.zip build/unpacked
           diff -qr dist/AtomHop.app build/unpacked/AtomHop.app
-          cmp build/atomhop-v*-macos-arm64/atomhop build/unpacked/AtomHop.app/Contents/Helpers/atomhop
+          test ! -e build/unpacked/AtomHop.app/Contents/Helpers
+          test "$(find build/unpacked/AtomHop.app -type f -perm -111 | wc -l | xargs)" = 1
+          test -x build/unpacked/AtomHop.app/Contents/MacOS/AtomHop
           /usr/bin/codesign --verify --deep --strict build/unpacked/AtomHop.app
-      - name: Check the packaged window and test the CLI on loopback
-        run: bash Scripts/test.sh build/unpacked/AtomHop.app --snapshots build/screens --hosted-window
+      - name: Check the packaged window and test the in-process engine on loopback
+        run: bash Scripts/test.sh build/unpacked/AtomHop.app build/core --snapshots build/screens --hosted-window
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: atomhop-desktop-arm64

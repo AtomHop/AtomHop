@@ -1,8 +1,8 @@
 # AtomHop for Mac
 
-Choose which apps use a proxy, switch routes and watch traffic from the menu bar. The SwiftUI and AppKit interface includes the [AtomHop CLI](https://github.com/AtomHop/atomhop-cli). You can manage the connection in one app without a terminal or a TUN device.
+Choose which apps use a proxy, switch routes and watch traffic from the menu bar. The native Mac app links the same [Rust engine](https://github.com/AtomHop/atomhop-cli/tree/v0.1.0-alpha.6/src) as the standalone CLI. Run an explicit proxy or use WARP in one app process, without a terminal, CLI installation or TUN device.
 
-**0.1.0-alpha.5 preview for Apple Silicon and macOS 14 or later.** The proxy starts stopped. Opening AtomHop leaves system proxy settings, extensions and WARP registration untouched.
+**0.1.0-alpha.6 preview for Apple Silicon and macOS 14 or later.** The proxy starts stopped. Opening AtomHop leaves system proxy settings, extensions and WARP registration untouched.
 
 ![AtomHop overview showing a verified route to Tokyo and live traffic](Docs/Overview.png)
 
@@ -15,30 +15,29 @@ Choose which apps use a proxy, switch routes and watch traffic from the menu bar
 
 </details>
 
-The screenshots use sample data from integration tests. The installed app displays the status and traffic reported by its bundled CLI.
+The screenshots use sample data from integration tests. The installed app displays live snapshots from the in-process engine.
 
 ## Install
 
-**We recommend a local build for this preview.** The downloadable app has an ad hoc signature and lacks Developer ID signing and Apple notarization. It failed our Gatekeeper distribution assessment. [Apple explains how macOS handles downloaded apps](https://support.apple.com/en-us/102445). Keep Gatekeeper enabled. The official ProxyBridge signature covers its own component and extension only.
-
-With current Xcode Command Line Tools for your macOS release, use the [AtomHop tap](https://github.com/AtomHop/homebrew-tap) to compile the Swift app locally with a checksum-verified CLI. You can also [build from source](#build-and-test).
-
-```sh
-brew install atomhop/tap/atomhop-local
-atomhop-local
-```
-
-To **download the prebuilt preview** through Homebrew, use the cask. This also installs [ProxyBridge](https://formulae.brew.sh/cask/proxybridge) as a separately signed dependency. If you already installed it manually, avoid forcing a replacement. macOS may block the desktop app even after a successful cask installation.
+The [Homebrew tap](https://github.com/AtomHop/homebrew-tap) installs one prebuilt `AtomHop.app` for Apple Silicon. Quit an older preview first.
 
 ```sh
 brew install --cask atomhop/tap/atomhop-desktop
 ```
 
-For a standalone download, get the ZIP and its checksum from [GitHub Releases](https://github.com/AtomHop/atomhop-desktop/releases/tag/v0.1.0-alpha.5). In the same directory, run `shasum -a 256 -c AtomHop-v0.1.0-alpha.5-macos-arm64.zip.sha256`. The archive contains one `AtomHop.app`. The explicit proxy works without ProxyBridge. All desktop builds share local state, so run only one at a time.
+**Preview signing limitation.** The app has an ad hoc signature and lacks Developer ID signing and Apple notarization. It failed our Gatekeeper assessment. Homebrew can install the cask even when macOS blocks the first launch. Keep [macOS protections](https://support.apple.com/en-us/102445) enabled. You can [build from source](#build-and-test) on your Mac.
+
+The cask uses the [GitHub release ZIP](https://github.com/AtomHop/atomhop-desktop/releases/tag/v0.1.0-alpha.6). For a manual download, verify the matching checksum with `shasum -a 256 -c AtomHop-v0.1.0-alpha.6-macos-arm64.zip.sha256`. Run only one copy at a time. All desktop builds use the same private profile.
+
+## How it runs
+
+- **Explicit proxy and WARP** run inside the app. Swift calls the linked engine directly for imports, lifecycle, route changes and status. No separate AtomHop CLI, control socket or background agent is required.
+- **Routing selected apps** additionally needs the official ProxyBridge installation. For that session only, a second invocation of the app executable monitors the host and owns the ProxyBridge CLI. If the app quits or misses heartbeats, the watchdog requests cleanup. The system extension runs under macOS control.
+- **Standalone CLI** users can get the [Linux and macOS archives](https://github.com/AtomHop/atomhop-cli/releases/tag/v0.1.0-alpha.6) separately. The CLI and Desktop have independent state directories by default.
 
 ## First connection
 
-1. In **Overview**, choose **Import YAML** or **Add subscription**. The source must include an inline `proxies` list. See [supported node formats](https://github.com/AtomHop/atomhop-cli/blob/v0.1.0-alpha.5/docs/compatibility.md). Only nodes are imported. Ports, app selectors and routing rules stay under your control. Failed imports keep the last saved profile. Stop the proxy before importing an update.
+1. In **Overview**, choose **Import YAML** or **Add subscription**. The source must include an inline `proxies` list. See [supported node formats](https://github.com/AtomHop/atomhop-cli/blob/v0.1.0-alpha.6/docs/compatibility.md). Only nodes are imported. Ports, app selectors and routing rules stay under your control. Failed imports keep the last saved profile. Stop the proxy before importing an update.
 2. Start the proxy with the switch in the upper right. HTTP CONNECT and SOCKS5 share `127.0.0.1:17897` by default. Change the port in **Settings**. Loopback, private and link-local destinations stay direct. Public requests are rejected until a route passes verification.
 3. Search **Routes** by node or protocol. Automatic mode ranks routes in the background. A manual choice pins the exit. AtomHop verifies a fresh connection before displaying the new route. Established connections can finish on the original path.
 4. To use WARP, select **Auto** under **Settings**. The first registration requires acceptance of the [Cloudflare Application Terms](https://www.cloudflare.com/application/terms/). WARP changes how you reach a node. The selected node remains your exit. Auto mode can use a regular route if registration or the handshake fails.
@@ -56,33 +55,35 @@ For a standalone download, get the ZIP and its checksum from [GitHub Releases](h
 
 Stop the proxy, open **App routing**, then select an app or enter its exact process name. The first app defaults to a 30-second trial. Choose 10, 30, 60 or 120 seconds, or run until stopped. The timer starts when rules are ready. Ending a trial stops the proxy and requests cleanup.
 
-- App routing uses the [official ProxyBridge CLI](https://proxybridge.interceptsuite.com/docs/macos-cli/) in `/Applications/ProxyBridge.app`, version 4.3 or later in the 4.x series. If you built locally or downloaded the ZIP, you can request the 4.3.0 installer in Settings. AtomHop checks its pinned SHA-256 and the macOS package assessment before opening Installer. You confirm installation.
+- App routing uses the [official ProxyBridge CLI](https://proxybridge.interceptsuite.com/docs/macos-cli/) in `/Applications/ProxyBridge.app`, version 4.3 or later in the 4.x series. If it is missing, request the 4.3.0 installer in Settings. AtomHop checks its pinned SHA-256 and the macOS package assessment before opening Installer. You confirm installation.
 - On first use, macOS asks you to approve the **ProxyBridge** system extension and network configuration. ProxyBridge remains visible as a separate system component. Use AtomHop for daily operation and keep the ProxyBridge graphical interface closed. Its CLI turns off its own DNS proxy. The system resolver can still send requests independently.
 - Specify 1 to 32 exact bundle IDs or process names. Helper processes need separate entries. Processes with the same name may share a rule. TCP port 22, loopback, private and link-local destinations stay direct. A loaded rule confirms provider readiness. Verify each app's route with a fresh connection.
 - If another network manager is active, start with the explicit proxy. AtomHop rejects known conflicts but cannot detect every client. Avoid testing app routing on a connection you depend on for remote management. Let the provider shut down normally. After a power loss, forced quit or unconfirmed cleanup, review macOS network settings and ProxyBridge for leftover state.
 
 ## Local data and removal
 
-AtomHop stores plaintext node credentials and any device keys in the private directory `~/Library/Application Support/AtomHop/State`. Keep this directory out of shared folders and version control. The subscription URL goes to the CLI on standard input for a single download. The limit is 4 MiB and redirects are refused. The provider receives temporary app rules and the local SOCKS address. Other users on the same Mac can reach the unauthenticated loopback port.
+AtomHop stores plaintext node credentials and any device keys in the private directory `~/Library/Application Support/AtomHop/State`. Keep this directory out of shared folders and version control. The engine uses your subscription URL in memory for one download. The limit is 4 MiB and redirects are refused. The provider receives temporary app rules and the local SOCKS address. Other users on the same Mac can reach the unauthenticated loopback port.
 
-Quit AtomHop before running `brew uninstall --cask atomhop-desktop` or `brew uninstall atomhop-local`. These commands preserve profiles, the WARP identity and the separately installed ProxyBridge component.
+Quit AtomHop before running `brew uninstall --cask atomhop/tap/atomhop-desktop`. Removal preserves your private state and the optional, separately installed ProxyBridge component.
 
 ## Build and test
 
-From the root of this repository, use fresh `build` and `dist` directories.
+Use an Apple Silicon Mac with Xcode, Python 3 and Rust 1.90.0. Start in this checkout with fresh `build` and `dist` directories.
 
 ```sh
-bash Scripts/fetch-cli.sh build
-bash Scripts/build.sh build/atomhop-v0.1.0-alpha.5-macos-arm64 dist
+export RUSTUP_TOOLCHAIN=1.90.0
+rustup toolchain install 1.90.0 --profile minimal --target aarch64-apple-darwin
+bash Scripts/fetch-core.sh build
+bash Scripts/build.sh build/core dist
 ditto -xk dist/*.zip build/unpacked
-bash Scripts/test.sh build/unpacked/AtomHop.app --snapshots build/screens
+bash Scripts/test.sh build/unpacked/AtomHop.app build/core --snapshots build/screens
 open build/unpacked/AtomHop.app
 ```
 
-The build pins the CLI version and digest, verifies extracted files and signatures, and packages the Apple Silicon app with the CLI and license notices. CI publishes verified artifacts from the default branch. Test executables, sample data and third-party system extensions stay outside the app.
+The build verifies the SHA-256 of a pinned engine source archive, uses the locked Rust dependencies with the CLI feature disabled, then links the static library into a single Swift executable. CI publishes verified artifacts from the default branch. Test executables, sample data and third-party system extensions stay outside the app.
 
 The integration test runs under a regular user in a temporary directory with an independent watchdog and a 70-second limit. Repeat `--watch-pid PID` to monitor existing processes and network state. Optional `--vendor-package PATH` assesses a package without opening Installer.
 
-Coverage includes invalid subscriptions, profile changes, occupied ports, repeated starts and stops, exclusive ownership, loopback traffic, counters, WARP consent and port release. A GitHub-hosted Mac also opens the extracted application, checks its window by process and requests a normal quit. Local integration tests render offscreen. These checks leave app routing, live WARP registration and system approval to a separate [macOS acceptance test](https://github.com/AtomHop/atomhop-cli/blob/v0.1.0-alpha.5/docs/macos.md).
+The guard checks for child processes and a CLI control socket while the explicit proxy carries loopback traffic. Coverage includes invalid subscriptions, profile changes, occupied ports, repeated starts and stops, exclusive ownership, loopback traffic, counters, WARP consent and port release. A GitHub-hosted Mac also opens the extracted application, checks its window by process and requests a normal quit. Local integration tests render offscreen. These checks leave app routing, live WARP registration and system approval to a separate [macOS acceptance test](https://github.com/AtomHop/atomhop-cli/blob/v0.1.0-alpha.6/docs/macos.md).
 
-Source is available under the [MIT license](LICENSE). Dependency licenses ship in `Contents/Resources/CLI`.
+Source is available under the [MIT license](LICENSE). Dependency licenses ship in `Contents/Resources/Core`.

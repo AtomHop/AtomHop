@@ -153,12 +153,6 @@ struct Preferences: Equatable {
     applications = profile.capture.applications
     trial = profile.capture.trialSeconds
   }
-  var arguments: [String] {
-    var args = ["--mixed-port", String(port), "--warp-mode", warp]
-    for app in applications { args.append("--app=" + app) }
-    if let seconds = trial, !applications.isEmpty { args += ["--trial-seconds", String(seconds)] }
-    return args
-  }
 }
 
 enum Source {
@@ -167,15 +161,31 @@ enum Source {
   case reuse
 }
 
+// Copy each Rust reply before releasing it. Only whitelisted error categories
+// can appear on screen. The bytes passed to an import never leave this call.
+private func consume(_ reply: AHReply) throws -> Data {
+  defer { ah_release(reply) }
+  let body = reply.text.map { Data(bytes: $0, count: strlen($0)) } ?? Data()
+  guard reply.code == 0 else { throw CoreError.report(reply.code, detail: body) }
+  return body
+}
+
+// Session reads can block for the lifetime of an idle connection. Keep them
+// off the main actor and Swift's cooperative task pool.
+private func worker<T: Sendable>(_ job: @escaping @Sendable () throws -> T) async throws -> T {
+  try await withCheckedThrowingContinuation { resume in
+    DispatchQueue.global(qos: .userInitiated).async {
+      resume.resume(with: Result { try job() })
+    }
+  }
+}
+
 struct Core: Sendable {
-  static let version = "0.1.0-alpha.5"
-  let executable: URL
+  static let version = String(cString: ah_version())
   let state: URL
   static var bundled: Core {
-    Core(
-      executable: Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/atomhop"),
-      state: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
-        "Library/Application Support/AtomHop/State"))
+    Core(state: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
+      "Library/Application Support/AtomHop/State"))
   }
   var profileFile: URL { state.appendingPathComponent("profile.json") }
   var hasWarpDevice: Bool {
@@ -183,167 +193,133 @@ struct Core: Sendable {
   }
   var hasProfile: Bool { FileManager.default.fileExists(atPath: profileFile.path) }
 
-  func process(_ args: [String]) -> Process {
-    let p = Process()
-    p.executableURL = executable
-    p.arguments = ["--state-dir", state.path] + args
-    p.environment = ProcessInfo.processInfo.environment.filter {
-      ["HOME", "USER", "LOGNAME", "LANG", "TMPDIR"].contains($0.key)
-    }
-    .merging(["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "TOKIO_WORKER_THREADS": "2"]) { _, v in v }
-    p.standardInput = FileHandle.nullDevice
-    return p
-  }
-  func request(_ args: [String], input: Data? = nil, timeout: TimeInterval = 30) async throws
-    -> Data
-  {
-    try await Task.detached(priority: .userInitiated) {
-      let p = self.process(args)
-      let out = Pipe()
-      let err = Pipe()
-      let payload = Pipe()
-      p.standardOutput = out
-      p.standardError = err
-      if input != nil { p.standardInput = payload }
-      try p.run()
-      let timer = DispatchWorkItem { [weak p] in
-        if let p, p.isRunning { p.terminate() }
-      }
-      DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: timer)
-      defer { timer.cancel() }
-      // Drain stderr independently. Large lists and failed imports can
-      // fill either pipe before the child closes the other.
-      let errors = Task.detached { err.fileHandleForReading.readDataToEndOfFile() }
-      if let input {
-        DispatchQueue.global().async {
-          try? payload.fileHandleForWriting.write(contentsOf: input)
-          try? payload.fileHandleForWriting.close()
-        }
-      }
-      let data = out.fileHandleForReading.readDataToEndOfFile()
-      p.waitUntilExit()
-      let message = await errors.value
-      guard p.terminationReason == .exit else {
-        throw CoreError("The request timed out. Check your connection and try again.")
-      }
-      guard p.terminationStatus == 0 else {
-        throw CoreError.report(p.terminationStatus, detail: message)
-      }
-      return data
-    }.value
-  }
   static func decoder() -> JSONDecoder {
     let decoder = JSONDecoder()
     decoder.keyDecodingStrategy = .convertFromSnakeCase
     return decoder
   }
-  func readProfile(_ data: Data) throws -> Profile {
-    let p = try Core.decoder().decode(Profile.self, from: data)
-    guard p.schema == 1 && !p.nodes.isEmpty else {
-      throw CoreError("Use the matching version of the AtomHop CLI.")
+
+  private func readProfile(_ data: Data) throws -> Profile {
+    let profile = try Core.decoder().decode(Profile.self, from: data)
+    guard profile.schema == 1 && !profile.nodes.isEmpty else {
+      throw CoreError("Could not read this AtomHop profile.")
     }
-    return p
+    return profile
   }
+
   func load() async throws -> Profile {
-    try readProfile(await request(["profile"]))
+    try await worker { try readProfile(consume(ah_profile(state.path))) }
   }
+
+  private struct Options: Encodable {
+    var subscription = false
+    var reuse = false
+    let mixedPort: Int
+    let warpMode: String
+    let apps: [String]
+    let trialSeconds: Int?
+  }
+
   func update(_ source: Source, _ settings: Preferences) async throws -> Profile {
-    var args = ["import"] + settings.arguments
-    let input: Data?
+    var opts = Options(
+      mixedPort: settings.port, warpMode: settings.warp, apps: settings.applications,
+      trialSeconds: settings.applications.isEmpty ? nil : settings.trial)
+    let data: Data
     switch source {
-    case .yaml(let bytes):
-      guard !bytes.isEmpty && bytes.count <= 4 * 1024 * 1024 else {
+    case .yaml(let input):
+      guard !input.isEmpty && input.count <= 4 * 1024 * 1024 else {
         throw CoreError("Choose a YAML file up to 4 MiB.")
       }
-      input = bytes
-    case .subscription(let link):
-      args.append("--url-stdin")
-      input = Data(link.utf8)
+      data = input
+    case .subscription(let url):
+      opts.subscription = true
+      data = Data(url.utf8)
     case .reuse:
-      args.append("--reuse")
-      input = nil
+      opts.reuse = true
+      data = Data()
     }
-    return try readProfile(await request(args, input: input))
-  }
-  func select(_ name: String, warp: Bool) async throws {
-    _ = try await request(["use"] + (warp ? ["--warp"] : []) + ["--", name], timeout: 70)
+    let encoder = JSONEncoder()
+    encoder.keyEncodingStrategy = .convertToSnakeCase
+    let options = String(decoding: try encoder.encode(opts), as: UTF8.self)
+    return try await worker {
+      try data.withUnsafeBytes { input in
+        let ptr = input.bindMemory(to: UInt8.self).baseAddress
+        return try readProfile(consume(ah_import(state.path, options, ptr, input.count)))
+      }
+    }
   }
 }
 
-// Only the GUI's child inherits the read end. Dropping this writer also
-// tears down a session when the desktop app exits unexpectedly.
+// Rust synchronizes the session. Each pending operation retains this object,
+// so a stale selection cannot target a new session or outlive its own handle.
+private final class NativeSession: @unchecked Sendable {
+  private let handle: OpaquePointer
+  init(_ core: Core, consent: Bool) throws {
+    var session: OpaquePointer?
+    _ = try consume(ah_start(core.state.path, consent, &session))
+    guard let session else { throw CoreError("Could not create a network session.") }
+    handle = session
+  }
+
+  deinit { ah_destroy(handle) }
+
+  func next() async throws -> Data {
+    try await worker { [self] in try consume(ah_next(handle)) }
+  }
+
+  func select(_ name: String, warp: Bool) async throws {
+    guard !name.utf8.contains(0) else { throw CoreError("Invalid route name.") }
+    _ = try await worker { [self] in try consume(ah_select(handle, name, warp)) }
+  }
+
+  func stop() { ah_stop(handle) }
+}
+
 @MainActor final class Service {
   let id = UUID()
-  private let task: Process
-  private let lease = Pipe()
-  private let status = Pipe()
-  private let errors = Pipe()
-  private var stopped = false
+  private let core: Core
+  private let consent: Bool
+  private var session: NativeSession?
 
   init(core: Core, consent: Bool) {
-    task = core.process(
-      ["run", "--watch-stdin", "--events"] + (consent ? ["--accept-warp-terms"] : []))
+    self.core = core
+    self.consent = consent
   }
 
   func start(
     event: @escaping @MainActor (Snapshot) -> Void,
     finish: @escaping @MainActor (CoreError?) -> Void
   ) throws {
-    task.standardInput = lease
-    task.standardOutput = status
-    task.standardError = errors
-    try task.run()
-    let task = self.task
-    let reader = status.fileHandleForReading
-    let problems = errors.fileHandleForReading
-    let errors = Task.detached { problems.readDataToEndOfFile() }
-    Task.detached(priority: .userInitiated) {
+    let active = try NativeSession(core, consent: consent)
+    session = active
+    Task {
       let decoder = Core.decoder()
-      var pending = Data()
       var invalid = false
-      while true {
-        let block = reader.availableData
-        if block.isEmpty { break }
-        pending.append(block)
-        if pending.count > 512 * 1024 {
-          invalid = true
-          break
-        }
-        while let end = pending.firstIndex(of: 10) {
-          let row = pending[..<end]
-          guard let item = try? decoder.decode(Snapshot.self, from: row),
+      do {
+        while true {
+          let row = try await active.next()
+          if row.isEmpty { break }
+          guard !invalid, row.count <= 512 * 1024,
+            let item = try? decoder.decode(Snapshot.self, from: row),
             item.schema == 1, item.version == Core.version
           else {
             invalid = true
-            break
+            active.stop()
+            continue
           }
-          pending.removeSubrange(...end)
-          await event(item)
+          event(item)
         }
-        if invalid { break }
+        finish(invalid ? CoreError("Incomplete status data from the network engine.") : nil)
+      } catch {
+        finish(error as? CoreError ?? CoreError("Could not finish the network session."))
       }
-      if invalid && task.isRunning { task.terminate() }
-      task.waitUntilExit()
-      let detail = await errors.value
-      let problem: CoreError?
-      if invalid {
-        problem = CoreError("Incomplete status data. Check the app and CLI versions.")
-      } else if task.terminationReason != .exit || task.terminationStatus != 0 {
-        problem = CoreError.report(task.terminationStatus, detail: detail)
-      } else {
-        problem = nil
-      }
-      await finish(problem)
     }
   }
 
-  func stop() {
-    guard !stopped else { return }
-    stopped = true
-    try? lease.fileHandleForWriting.close()
-    let task = self.task
-    DispatchQueue.main.asyncAfter(deadline: .now() + 19) {
-      if task.isRunning { task.terminate() }
-    }
+  func select(_ name: String, warp: Bool) async throws {
+    guard let session else { throw CoreError("Start the proxy before choosing a route.") }
+    try await session.select(name, warp: warp)
   }
+
+  func stop() { session?.stop() }
 }

@@ -10,7 +10,7 @@ app = Path(sys.argv[1]).resolve()
 version = sys.argv[2]
 assert re.fullmatch(r"\d+\.\d+\.\d+-alpha\.\d+", version)
 output = app.parent / f"AtomHop-v{version}-macos-arm64.zip"
-executables = {"Contents/Helpers/atomhop", "Contents/MacOS/AtomHop"}
+executables = {"Contents/MacOS/AtomHop"}
 known = set()
 with zipfile.ZipFile(output, "x", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
     for path in sorted(app.rglob("*")):
@@ -26,6 +26,10 @@ with zipfile.ZipFile(output, "x", zipfile.ZIP_DEFLATED, compresslevel=9) as arch
                 assert private.encode() not in content, relative
         assert b"-----BEGIN PRIVATE KEY-----" not in content
         assert "SystemExtensions" not in relative and "PlugIns" not in relative
+        assert not relative.startswith("Contents/Helpers/")
+        assert not relative.endswith((".a", ".dylib"))
+        if relative not in executables:
+            assert content[:4] not in {b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe"}
         mode = 0o644
         if relative in executables:
             known.add(relative)

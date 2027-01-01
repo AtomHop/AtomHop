@@ -198,14 +198,14 @@ struct History {
     }
   }
   func select(_ name: String, warp: Bool = false) {
-    guard !busy, stage == .active else { return }
+    guard !busy, stage == .active, let service else { return }
     selectionEpoch += 1
     let epoch = selectionEpoch
     busy = true
     message = nil
     Task {
       defer { if selectionEpoch == epoch { busy = false } }
-      do { try await core.select(name, warp: warp) } catch {
+      do { try await service.select(name, warp: warp) } catch {
         if selectionEpoch == epoch { report(error) }
       }
     }
@@ -292,7 +292,7 @@ struct History {
     message = nil
     Task { [self] in
       do {
-        // The CLI checks the provider and binds the port once, under its instance lock.
+        // The engine checks the provider and binds the port once, under its instance lock.
         // Ignore a queued start if the user already stopped or restarted.
         guard token == attempt && stage == .checking && !closing else { return }
         let saved = try await core.load()

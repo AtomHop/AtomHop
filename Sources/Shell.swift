@@ -115,8 +115,8 @@ struct Sidebar: View {
       row(.settings, p)
       ThinLine().padding(.horizontal, 10).padding(.vertical, 9)
       HStack(spacing: 6) {
-        Image(systemName: "terminal")
-        Text("CLI  \(Core.version)").font(.system(size: 11)).lineLimit(1)
+        Image(systemName: "info.circle")
+        Text("v\(Core.version)").font(.system(size: 11)).lineLimit(1)
         Spacer()
       }.foregroundStyle(p.muted).padding(.horizontal, 12).padding(.bottom, 17)
     }.padding(.horizontal, 11)

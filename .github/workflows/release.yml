@@ -32,5 +32,5 @@ jobs:
           }
           verify_artifact macos.yml atomhop-desktop-arm64 "AtomHop-$TAG-macos-arm64.zip"
           gh release create "$TAG" --verify-tag --prerelease --title "AtomHop Desktop $TAG" \
-            --notes "Apple Silicon preview for macOS 14+. Includes the AtomHop CLI. Selected apps use the separately installed official ProxyBridge CLI. macOS approval is required. The AtomHop desktop build is ad-hoc signed and has no Apple notarization." \
+            --notes "Apple Silicon preview for macOS 14+. One native application executable with the shared Rust engine linked in. Explicit proxying and WARP need no CLI process. Selected apps use the separately installed official ProxyBridge CLI. macOS approval is required. The AtomHop desktop build is ad-hoc signed and has no Apple notarization." \
             "artifacts/AtomHop-$TAG-macos-arm64.zip" "artifacts/AtomHop-$TAG-macos-arm64.zip.sha256"

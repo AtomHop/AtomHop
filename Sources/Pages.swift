@@ -233,7 +233,7 @@ struct Settings: View {
           }.labelsHidden().fixedSize()
         }
         ThinLine().padding(.leading, 65)
-        SummaryRow(icon: "info.circle", title: "AtomHop", detail: "Desktop and CLI \(Core.version)")
+        SummaryRow(icon: "info.circle", title: "AtomHop", detail: "Version \(Core.version)")
         {
           Link(
             "User guide", destination: URL(string: "https://github.com/AtomHop/atomhop-desktop")!)

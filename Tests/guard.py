@@ -1,4 +1,4 @@
-"""AtomHop CLI guard adapted for the desktop integration runner. MIT, AtomHop."""
+"""Network guard for the native desktop integration runner. MIT, AtomHop."""
 import argparse
 import hashlib
 import os
@@ -173,10 +173,11 @@ def echo(port):
 def run(args, root, occupied):
     import shutil
     runner = args.runner.resolve()
-    cli = args.app.resolve() / "Contents/Helpers/atomhop"
-    for program in [runner, cli.resolve()]:
+    app = args.app.resolve() / "Contents/MacOS/AtomHop"
+    assert not (args.app / "Contents/Helpers").exists()
+    for program in [runner, app.resolve()]:
         assert program.is_file() and Path("/Applications") not in program.parents
-    assert not cli.is_symlink()
+    assert not app.is_symlink()
     original = baseline(args.watch_pid)
     with socket.socket() as test:
         test.bind(("127.0.0.1", 0))
@@ -188,7 +189,7 @@ def run(args, root, occupied):
         assert os.getenv("GITHUB_ACTIONS") == "true"
         assert os.getenv("RUNNER_ENVIRONMENT") == "github-hosted"
         assert os.getenv("RUNNER_OS") == "macOS"
-        assert Path(os.environ["GITHUB_WORKSPACE"]).resolve() in cli.parents
+        assert Path(os.environ["GITHUB_WORKSPACE"]).resolve() in app.parents
         assert not (Path.home() / "Library/Application Support/AtomHop/State").exists()
         env["ATOMHOP_CHECK_WINDOW"] = "1"
     if args.vendor_package:
@@ -196,7 +197,7 @@ def run(args, root, occupied):
     for sig in (signal.SIGHUP, signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, interrupted)
     deadline = 70
-    cmd = [str(runner), str(cli), str(port), str(occupied)]
+    cmd = [str(runner), str(app), str(port), str(occupied)]
     proc, watcher, disarm_fd = start_guarded(cmd, root, env, deadline)
     checked = False
     try:
@@ -209,6 +210,12 @@ def run(args, root, occupied):
                 assert original == baseline(args.watch_pid)
                 next_check = time.monotonic() + 1
             if not checked and (root / "ready").is_file():
+                # No CLI, provider or supervisor may be running for explicit routing.
+                children = subprocess.run(["/usr/bin/pgrep", "-P", str(proc.pid)],
+                                          capture_output=True, timeout=3)
+                assert children.returncode == 1, "unexpected child in explicit mode"
+                assert not (root / "state/control.sock").exists()
+                print("Explicit routing has no child process or control socket")
                 echo(port)
                 checked = True
             time.sleep(.05)

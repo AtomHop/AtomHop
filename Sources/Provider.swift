@@ -1,7 +1,7 @@
 import AppKit
 import CryptoKit
 
-// Direct-download users may ask the app to open Apple's installer. Only
+// Users can ask the app to open the system installer. Only
 // the provider's unmodified, pinned and notarized package is eligible.
 enum Provider {
   static let site = URL(

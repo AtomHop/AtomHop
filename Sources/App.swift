@@ -140,6 +140,10 @@ import SwiftUI
   @main enum AtomHop {
     @MainActor static func main() {
       signal(SIGPIPE, SIG_IGN)
+      // The routing watchdog must run before AppKit creates a window or a menu.
+      if CommandLine.arguments.dropFirst().elementsEqual(["--bridge-supervisor"]) {
+        exit(ah_supervise())
+      }
       let app = NSApplication.shared
       let host = Host()
       app.delegate = host

@@ -32,10 +32,7 @@ import SwiftUI
 
   // Only the clean hosted Mac is allowed to show a real application window.
   // Use the unmodified executable from the ZIP. No testing paths in the app.
-  @MainActor static func windowCheck(cli: URL) async throws {
-    let bundle = cli.deletingLastPathComponent().deletingLastPathComponent()
-      .deletingLastPathComponent()
-    let app = bundle.appendingPathComponent("Contents/MacOS/AtomHop")
+  @MainActor static func windowCheck(app: URL) async throws {
     let child = Process()
     child.executableURL = app
     child.standardInput = FileHandle.nullDevice
@@ -109,14 +106,17 @@ import SwiftUI
   @MainActor static func run() async throws {
     let env = ProcessInfo.processInfo.environment
     precondition(env["ATOMHOP_DESKTOP_TEST"] == "1" && getuid() != 0)
-    let cli = URL(fileURLWithPath: CommandLine.arguments[1])
+    let app = URL(fileURLWithPath: CommandLine.arguments[1])
     let dir = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
     let port = Int(CommandLine.arguments[2])!
-    let core = Core(executable: cli, state: dir.appendingPathComponent("state"))
-    precondition(!core.hasProfile && cli.path.hasSuffix("/Contents/Helpers/atomhop"))
+    let core = Core(state: dir.appendingPathComponent("state"))
+    precondition(!core.hasProfile && app.path.hasSuffix("/Contents/MacOS/AtomHop"))
     let m = Model(core: core)
-    let version = try await core.request(["version"])
-    precondition(String(decoding: version, as: UTF8.self) == "atomhop \(Core.version)\n")
+    let bundle = app.deletingLastPathComponent().deletingLastPathComponent()
+    let plist = try Data(contentsOf: bundle.appendingPathComponent("Info.plist"))
+    let metadata = try PropertyListSerialization.propertyList(from: plist, format: nil) as? [String: Any]
+    precondition(metadata?["AtomHopRelease"] as? String == Core.version)
+    precondition(!FileManager.default.fileExists(atPath: bundle.appendingPathComponent("Helpers").path))
     let wrong = dir.appendingPathComponent("wrong.pkg")
     try Data("not an installer".utf8).write(to: wrong)
     do {
@@ -148,6 +148,12 @@ import SwiftUI
       _ = try await core.update(.subscription("http://invalid.test"), prefs)
       fatalError("HTTP URL accepted")
     } catch is CoreError {}
+    for invalid in [Data("proxies: [".utf8), Data(repeating: 65, count: 4 * 1024 * 1024 + 1)] {
+      do {
+        _ = try await core.update(.yaml(invalid), prefs)
+        fatalError("Invalid data replaced the saved profile")
+      } catch is CoreError {}
+    }
     let reload = try await core.load()
     precondition(reload.nodes == imported.nodes)
     m.profile = reload
@@ -201,7 +207,7 @@ import SwiftUI
       m.stop()
     }
     m.start()
-    try await until("owned child") { m.stage == .active || m.stage == .stopped }
+    try await until("embedded session") { m.stage == .active || m.stage == .stopped }
     guard m.stage == .active && m.snapshot != nil else {
       throw CoreError("start \(m.status) \(m.message ?? "no message")")
     }
@@ -210,22 +216,34 @@ import SwiftUI
       _ = try await core.update(.reuse, changed)
       fatalError("owner lock bypassed")
     } catch is CoreError {}
-    let live = try await core.request(["status", "--json"])
-    let state = try Core.decoder().decode(Snapshot.self, from: live)
-    precondition(state.mixedPort == port && state.capture.requested == false && !m.lit)
+    precondition(!FileManager.default.fileExists(
+      atPath: core.state.appendingPathComponent("control.sock").path))
+    m.select("unknown-exit")
+    try await until("invalid route rejected") { !m.busy }
+    precondition(m.message != nil && m.running && !m.lit)
+    m.message = nil
     try Data().write(to: dir.appendingPathComponent("ready"))
     try await until("payload accounting") {
       (m.snapshot?.traffic.downloaded ?? 0) >= 11 && (m.snapshot?.traffic.uploaded ?? 0) >= 11
     }
     m.stop()
-    try await until("closed pipe") { !m.running }
+    try await until("normal shutdown") { !m.running }
     precondition(
       !m.lit && m.message == nil
         && !FileManager.default.fileExists(
           atPath: core.state.appendingPathComponent("control.sock").path)
     )
-    print(
-      "child stream, port conflict, stale profile, loopback echo, ownership and shutdown passed")
+    // Reopen the same listener in the same host. An old session must not
+    // keep a worker, the instance lock or its listener alive.
+    for _ in 0..<3 {
+      m.start()
+      try await until("restart") { m.stage == .active || m.stage == .stopped }
+      precondition(m.stage == .active && m.snapshot?.mixedPort == port)
+      m.stop()
+      try await until("stop after restart") { !m.running }
+      precondition(m.message == nil)
+    }
+    print("In-process snapshots, route errors, port ownership, loopback echo and restart passed")
     let previous = try await core.load()
     var auto = prefs
     auto.warp = "auto"
@@ -275,6 +293,6 @@ import SwiftUI
       try await render(Root(m: m), "Routes")
       m.stage = .stopped
     }
-    if env["ATOMHOP_CHECK_WINDOW"] == "1" { try await windowCheck(cli: cli) }
+    if env["ATOMHOP_CHECK_WINDOW"] == "1" { try await windowCheck(app: app) }
   }
 }
