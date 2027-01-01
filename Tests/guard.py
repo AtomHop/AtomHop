@@ -184,6 +184,13 @@ def run(args, root, occupied):
     env = {"HOME": str(root), "TMPDIR": str(root), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
            "ATOMHOP_DESKTOP_TEST": "1", "LANG": "en_US.UTF-8",
            "SNAPSHOTS": "1" if args.snapshots else "0"}
+    if args.hosted_window:
+        assert os.getenv("GITHUB_ACTIONS") == "true"
+        assert os.getenv("RUNNER_ENVIRONMENT") == "github-hosted"
+        assert os.getenv("RUNNER_OS") == "macOS"
+        assert Path(os.environ["GITHUB_WORKSPACE"]).resolve() in cli.parents
+        assert not (Path.home() / "Library/Application Support/AtomHop/State").exists()
+        env["ATOMHOP_CHECK_WINDOW"] = "1"
     if args.vendor_package:
         env["CHECK_VENDOR_PACKAGE"] = str(args.vendor_package.resolve())
     for sig in (signal.SIGHUP, signal.SIGTERM, signal.SIGINT):
@@ -234,6 +241,7 @@ if __name__ == "__main__":
     parser.add_argument("--watch-pid", action="append", default=[], type=int)
     parser.add_argument("--snapshots", type=Path)
     parser.add_argument("--vendor-package", type=Path)
+    parser.add_argument("--hosted-window", action="store_true")
     args = parser.parse_args()
     os.umask(0o077)
     with tempfile.TemporaryDirectory(prefix="ah-ui-", dir="/private/tmp") as root:

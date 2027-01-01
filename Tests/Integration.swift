@@ -30,6 +30,45 @@ import SwiftUI
     throw CoreError(label)
   }
 
+  // Only the clean hosted Mac is allowed to show a real application window.
+  // Use the unmodified executable from the ZIP. No testing paths in the app.
+  @MainActor static func windowCheck(cli: URL) async throws {
+    let bundle = cli.deletingLastPathComponent().deletingLastPathComponent()
+      .deletingLastPathComponent()
+    let app = bundle.appendingPathComponent("Contents/MacOS/AtomHop")
+    let child = Process()
+    child.executableURL = app
+    child.standardInput = FileHandle.nullDevice
+    child.standardOutput = FileHandle.nullDevice
+    child.standardError = FileHandle.nullDevice
+    try child.run()
+    defer { if child.isRunning { child.terminate() } }
+    let owned = child.processIdentifier
+    try await until("unpacked window") {
+      guard child.isRunning, let instance = NSRunningApplication(processIdentifier: owned),
+        instance.bundleIdentifier == "io.atomhop.desktop", instance.isFinishedLaunching,
+        let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID)
+          as? [[String: Any]]
+      else { return false }
+      return windows.contains { window in
+        guard window[kCGWindowOwnerPID as String] as? pid_t == owned,
+          window[kCGWindowLayer as String] as? Int == 0,
+          let bounds = window[kCGWindowBounds as String] as? [String: Any],
+          let width = bounds["Width"] as? Double, let height = bounds["Height"] as? Double
+        else { return false }
+        return width >= 900 && height >= 580
+      }
+    }
+    guard child.isRunning, let instance = NSRunningApplication(processIdentifier: owned),
+      instance.bundleIdentifier == "io.atomhop.desktop", instance.terminate()
+    else { throw CoreError("request app quit") }
+    try await until("app quit") { !child.isRunning }
+    guard child.terminationReason == .exit && child.terminationStatus == 0 else {
+      throw CoreError("unpacked app exit")
+    }
+    print("Unpacked application displayed its main window and quit normally")
+  }
+
   @MainActor static func render<V: View>(
     _ root: V, _ name: String, dark: Bool = false, width: CGFloat = 960, height: CGFloat = 650
   ) async throws {
@@ -226,5 +265,6 @@ import SwiftUI
       try await render(Root(m: m), "Routes")
       m.stage = .stopped
     }
+    if env["ATOMHOP_CHECK_WINDOW"] == "1" { try await windowCheck(cli: cli) }
   }
 }

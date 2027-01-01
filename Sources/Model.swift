@@ -284,7 +284,7 @@ struct History {
     let token = UUID()
     attempt = token
     message = nil
-    Task {
+    Task { [self] in
       do {
         // The CLI checks the provider and binds the port once, under its instance lock.
         // Ignore a queued start if the user already stopped or restarted.

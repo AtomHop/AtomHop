@@ -19,23 +19,22 @@
 
 ## 安装
 
-通过 [AtomHop Tap](https://github.com/AtomHop/homebrew-tap) 获取桌面包和独立签名的 [ProxyBridge](https://formulae.brew.sh/cask/proxybridge) 依赖。请先阅读下方签名说明。如果已有手动安装的 ProxyBridge，请勿强制覆盖。
+**优先在本机编译。** 当前桌面预览包只有本地签名，未取得 Developer ID 签名和 Apple 公证。我们的 Gatekeeper 分发评估未通过。[Apple 的安全说明](https://support.apple.com/102445)解释了 macOS 为什么可能阻止下载的应用。不要关闭 Gatekeeper。ProxyBridge 的官方签名仅覆盖它自己的应用和扩展。
 
-```sh
-brew install --cask atomhop/tap/atomhop-desktop
-open -a AtomHop
-```
-
-也可以从 [GitHub Releases](https://github.com/AtomHop/atomhop-desktop/releases/tag/v0.1.0-alpha.4) 下载 ZIP 和校验文件，在同一目录中运行 `shasum -a 256 -c AtomHop-v0.1.0-alpha.4-macos-arm64.zip.sha256`，解压后只得到 `AtomHop.app`。使用显式代理不需要 ProxyBridge。
-
-**签名状态**　此预览包只有本地签名，未取得 Developer ID 签名和 Apple 公证。[macOS 可能阻止其打开](https://support.apple.com/102445)。官方组件的签名只覆盖其自己的应用和扩展。不要关闭 Gatekeeper。可在装有近期 Xcode Command Line Tools 的 Mac 上从源码构建界面，保留内置的预编译 CLI。
+在装有与系统匹配的 Xcode Command Line Tools 的 Mac 上，通过 [AtomHop Tap](https://github.com/AtomHop/homebrew-tap) 编译 Swift 界面并内置校验过的 CLI。也可以使用下方的[源码构建命令](#构建与测试)。
 
 ```sh
 brew install atomhop/tap/atomhop-local
 atomhop-local
 ```
 
-请只打开一个版本。两个版本共享本机配置。
+如需**直接下载预览包**，以下 Cask 会下载桌面 ZIP，并引入独立签名的 [ProxyBridge](https://formulae.brew.sh/cask/proxybridge) 依赖。Cask 安装成功不能保证系统允许打开预览包。如果已有手动安装的 ProxyBridge，请勿强制覆盖。
+
+```sh
+brew install --cask atomhop/tap/atomhop-desktop
+```
+
+也可以从 [GitHub Releases](https://github.com/AtomHop/atomhop-desktop/releases/tag/v0.1.0-alpha.4) 下载 ZIP 和校验文件，在同一目录中运行 `shasum -a 256 -c AtomHop-v0.1.0-alpha.4-macos-arm64.zip.sha256`，解压后只得到 `AtomHop.app`。显式代理无需 ProxyBridge。两个安装方式共享本机配置，请只打开一个版本。
 
 ## 使用
 
@@ -69,10 +68,11 @@ bash Scripts/fetch-cli.sh build
 bash Scripts/build.sh build/atomhop-v0.1.0-alpha.4-macos-arm64 dist
 ditto -xk dist/*.zip build/unpacked
 bash Scripts/test.sh build/unpacked/AtomHop.app --snapshots build/screens
+open build/unpacked/AtomHop.app
 ```
 
 构建时固定 CLI 版本及摘要，核对解包文件和签名，只添加 Apple Silicon 客户端、CLI 与许可文件。CI 从校验通过的主干产物发布预览版，不会将测试程序、演示数据或第三方系统扩展打入应用。
 
-测试使用普通用户、临时目录、独立看护和 70 秒截止时间。可追加多个 `--watch-pid PID`，仅检查这些进程和网络状态。可选的 `--vendor-package PATH` 只评估指定安装包，不打开安装器。测试覆盖错误订阅、配置变更、端口冲突、重复启停、实例互斥、回环请求及流量统计、WARP 授权提示和关闭后的端口释放。它不会接管应用、注册真实 WARP 或代替首次系统授权。真实接管验收步骤见 [CLI 的 macOS 文档](https://github.com/AtomHop/atomhop-cli/blob/v0.1.0-alpha.4/docs/macos.md)。
+测试使用普通用户、临时目录、独立看护和 70 秒截止时间。可追加多个 `--watch-pid PID`，仅检查这些进程和网络状态。可选的 `--vendor-package PATH` 只评估指定安装包，不打开安装器。测试覆盖错误订阅、配置变更、端口冲突、重复启停、实例互斥、回环请求及流量统计、WARP 授权提示和关闭后的端口释放。GitHub 托管的 Mac 还会直接启动解压后的主程序，按进程校验窗口并请求正常退出。本机测试仅离屏渲染。以上测试均不会接管应用、注册真实 WARP 或代替首次系统授权。真实接管验收步骤见 [CLI 的 macOS 文档](https://github.com/AtomHop/atomhop-cli/blob/v0.1.0-alpha.4/docs/macos.md)。
 
 源码使用 [MIT 许可证](LICENSE)。各依赖许可随应用保存在 `Contents/Resources/CLI`。
