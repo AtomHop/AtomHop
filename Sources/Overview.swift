@@ -9,12 +9,13 @@ struct Power: View {
         ProgressView().controlSize(.small)
       }
       Text(m.status).foregroundStyle(Paint(scheme).muted).font(.system(size: 13, weight: .medium))
-      Toggle("启用代理", isOn: Binding(get: { m.running }, set: { _ in m.toggle() }))
+        .lineLimit(1).minimumScaleFactor(0.8)
+      Toggle("Enable proxy", isOn: Binding(get: { m.running }, set: { _ in m.toggle() }))
         .labelsHidden().toggleStyle(.switch).tint(Paint(scheme).accent)
         .disabled(
           m.stage == .stopping || (!m.running && (m.busy || m.profile == nil || m.installing))
         )
-        .help(m.running ? "停止代理" : "启动代理")
+        .help(m.running ? "Stop proxy" : "Start proxy")
     }
   }
 }
@@ -23,12 +24,12 @@ struct ImportActions: View {
   @ObservedObject var m: Model
   var body: some View {
     HStack(spacing: 12) {
-      Button(action: m.importFile) { Label("导入 YAML", systemImage: "doc.badge.plus") }
+      Button(action: m.importFile) { Label("Import YAML", systemImage: "doc.badge.plus") }
         .buttonStyle(.borderedProminent)
       Button {
         m.panel = .subscription
       } label: {
-        Label("添加订阅", systemImage: "link")
+        Label("Add subscription", systemImage: "link")
       }
     }.controlSize(.large).disabled(!m.canEdit)
   }
@@ -42,11 +43,15 @@ struct Welcome: View {
     VStack(spacing: 0) {
       Spacer()
       Journey(destination: "auto", online: true).frame(maxWidth: 580)
-      Text("让选中的应用走自己的线路").font(.system(size: 25, weight: .semibold)).padding(.top, 26)
-      Text("从配置文件或 HTTPS 订阅导入节点。默认只提供本机代理。")
+      Text("Choose a route for your apps").font(.system(size: 25, weight: .semibold)).padding(
+        .top, 26)
+      Text("Import nodes from a YAML file or HTTPS subscription. Start with a local proxy.")
         .font(.system(size: 14)).foregroundStyle(p.muted).padding(.top, 11)
       ImportActions(m: m).padding(.top, 28)
-      Text("节点凭据仅保存在这台 Mac 上").font(.system(size: 12)).foregroundStyle(p.soft).padding(.top, 16)
+      Text("Node credentials are stored on this Mac").font(.system(size: 12)).foregroundStyle(
+        p.soft
+      )
+      .padding(.top, 16)
       Spacer()
     }.frame(maxWidth: .infinity, maxHeight: .infinity)
   }
@@ -59,14 +64,14 @@ struct RoutePicker: View {
   var body: some View {
     let p = Paint(scheme)
     Menu {
-      Button("自动选择") { m.select("auto") }
+      Button("Automatic") { m.select("auto") }
       Divider()
       ForEach(Array((m.profile?.nodes ?? []).prefix(16))) { node in
         Button(node.name) { m.select(node.name) }
       }
       if (m.profile?.nodes.count ?? 0) > 16 {
         Divider()
-        Button("全部线路…") { m.showWindow?(.routes) }
+        Button("All routes…") { m.showWindow?(.routes) }
       }
     } label: {
       HStack(spacing: 5) {
@@ -75,7 +80,7 @@ struct RoutePicker: View {
             systemName: m.snapshot?.selection == "auto" || m.snapshot == nil
               ? "wand.and.stars" : "pin")
         }
-        Text(m.snapshot?.selection == "auto" || m.snapshot == nil ? "自动选择" : "手动选择")
+        Text(m.snapshot?.selection == "auto" || m.snapshot == nil ? "Automatic" : "Manual")
           .font(.system(size: 12, weight: .medium))
         Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .medium))
       }.foregroundStyle(p.teal)
@@ -98,7 +103,7 @@ struct Rate: View {
         HStack(spacing: 4) {
           Image(systemName: upload ? "arrow.up" : "arrow.down").foregroundStyle(
             upload ? p.orange : p.teal)
-          Text(upload ? "上传" : "下载").foregroundStyle(p.muted)
+          Text(upload ? "Upload" : "Download").foregroundStyle(p.muted)
         }.font(.system(size: 12, weight: .medium))
         Text(History.display(samples.last)).font(.system(size: 18, weight: .medium))
           .monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
@@ -113,10 +118,19 @@ struct RouteCard: View {
   @ObservedObject var m: Model
   @Environment(\.colorScheme) var scheme
   private var city: String {
-    let key = m.current.lowercased()
+    let raw = m.current.lowercased()
+    // Normalize international node labels without changing the label shown to the user.
+    let key =
+      raw.utf8.allSatisfy { $0 < 128 }
+      ? raw
+      : (raw.applyingTransform(.toLatin, reverse: false) ?? raw)
+        .folding(
+          options: [.diacriticInsensitive, .caseInsensitive],
+          locale: Locale(identifier: "en_US_POSIX"))
     for (tag, patterns) in [
-      ("tokyo", ["东京", "tokyo", "東京"]), ("frankfurt", ["frankfurt", "法兰克福"]),
-      ("singapore", ["singapore", "新加坡"]), ("sanfrancisco", ["旧金山", "san francisco"]),
+      ("tokyo", ["dong jing", "tokyo", "tokio"]), ("frankfurt", ["frankfurt", "fa lan ke fu"]),
+      ("singapore", ["singapore", "xin jia po"]),
+      ("sanfrancisco", ["jiu jin shan", "san francisco"]),
     ] {
       if patterns.contains(where: { key.contains($0) }) { return tag }
     }
@@ -127,7 +141,7 @@ struct RouteCard: View {
     VStack(spacing: 0) {
       VStack(spacing: 0) {
         HStack {
-          Text(m.snapshot?.routed == true ? m.path : "默认线路").font(
+          Text(m.snapshot?.routed == true ? m.path : "Default route").font(
             .system(size: 14, weight: .semibold))
           Spacer()
           RoutePicker(m: m)
@@ -140,7 +154,7 @@ struct RouteCard: View {
             }
           }
         HStack(spacing: 0) {
-          Text("这台 Mac").frame(maxWidth: .infinity)
+          Text("This Mac").frame(maxWidth: .infinity)
           Spacer().frame(maxWidth: .infinity)
           Text(m.current).lineLimit(1).truncationMode(.middle).help(m.current).frame(
             maxWidth: .infinity)
@@ -150,7 +164,8 @@ struct RouteCard: View {
       ThinLine()
       HStack(spacing: 20) {
         VStack(alignment: .leading, spacing: 5) {
-          Text("活跃 TCP 连接").font(.system(size: 12, weight: .medium)).foregroundStyle(p.muted)
+          Text("Active TCP connections").font(.system(size: 12, weight: .medium)).foregroundStyle(
+            p.muted)
           Text("\(m.snapshot?.traffic.activeTcp ?? 0)").font(.system(size: 20, weight: .medium))
             .monospacedDigit()
         }.frame(maxWidth: .infinity, alignment: .leading)
@@ -194,33 +209,38 @@ struct Overview: View {
     VStack(alignment: .leading, spacing: 20) {
       RouteCard(m: m)
       HStack {
-        Text("网络状态").font(.system(size: 17, weight: .semibold))
+        Text("Network status").font(.system(size: 17, weight: .semibold))
         Spacer()
         Text(m.caption).foregroundStyle(p.muted).font(.system(size: 12))
       }
       VStack(spacing: 0) {
         SummaryRow(
-          icon: "network", title: "127.0.0.1:\(m.port)", detail: "HTTP CONNECT 与 SOCKS5 共用本机端口"
+          icon: "network", title: "127.0.0.1:\(m.port)",
+          detail: "HTTP CONNECT and SOCKS5 share this local port"
         ) {
-          Button("拷贝 SOCKS 地址", action: m.copyEndpoint)
+          Button("Copy SOCKS address", action: m.copyEndpoint)
         }
         ThinLine().padding(.leading, 65)
         SummaryRow(
-          icon: "arrow.triangle.branch", title: "\(m.profile?.nodes.count ?? 0) 个节点",
-          detail: m.running ? "\(m.snapshot?.healthy ?? 0) 个节点通过最近一次检测" : "启动后自动验证线路"
+          icon: "arrow.triangle.branch", title: "Nodes · \(m.profile?.nodes.count ?? 0)",
+          detail: m.running
+            ? "Healthy at last check · \(m.snapshot?.healthy ?? 0)"
+            : "Routes are verified at startup"
         ) {
-          Button("查看线路") { m.page = .routes }
+          Button("View routes") { m.page = .routes }
         }
         ThinLine().padding(.leading, 65)
         SummaryRow(
           icon: "square.stack.3d.up",
           title: m.settings.applications.isEmpty
-            ? "显式代理" : "已选 \(m.settings.applications.count) 个应用",
+            ? "Explicit proxy" : "Selected apps · \(m.settings.applications.count)",
           detail: m.settings.applications.isEmpty
-            ? "只处理主动连接本机代理的请求"
-            : m.snapshot?.capture.attached == true ? "接管规则已加载，单个应用的流量需要独立验证" : "在系统授权后为所选应用加载规则"
+            ? "Only clients configured to use the local proxy are routed"
+            : m.snapshot?.capture.attached == true
+              ? "Rules loaded. Verify each app with a new connection."
+              : "macOS approval is required for app routing"
         ) {
-          Button("管理应用") { m.page = .applications }
+          Button("Manage apps") { m.page = .applications }
         }
       }.plate(p)
     }

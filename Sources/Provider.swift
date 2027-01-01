@@ -18,11 +18,13 @@ enum Provider {
     guard metadata.isRegularFile == true, metadata.isSymbolicLink != true,
       let size = metadata.fileSize, size > 0, size < 8 * 1024 * 1024
     else {
-      throw CoreError("安装文件格式异常。")
+      throw CoreError("The installer has an unexpected format.")
     }
     let hash = SHA256.hash(data: try Data(contentsOf: file)).map { String(format: "%02x", $0) }
       .joined()
-    guard hash == digest else { throw CoreError("官方安装包的校验值不匹配，已停止打开。") }
+    guard hash == digest else {
+      throw CoreError("The installer checksum did not match. The file was left unopened.")
+    }
     let check = Process()
     check.executableURL = URL(fileURLWithPath: "/usr/sbin/spctl")
     check.arguments = ["--assess", "--type", "install", file.path]
@@ -34,7 +36,9 @@ enum Provider {
       if check.isRunning { check.terminate() }
     }
     check.waitUntilExit()
-    guard check.terminationStatus == 0 else { throw CoreError("macOS 无法确认安装包签名和公证状态。") }
+    guard check.terminationStatus == 0 else {
+      throw CoreError("macOS could not verify the installer signature and notarization.")
+    }
   }
   static func download() async throws -> URL {
     let config = URLSessionConfiguration.ephemeral
@@ -45,7 +49,7 @@ enum Provider {
     defer { session.finishTasksAndInvalidate() }
     let (file, response) = try await session.download(from: package)
     guard (response as? HTTPURLResponse)?.statusCode == 200, response.url?.scheme == "https" else {
-      throw CoreError("下载未完成，请检查网络或查看官方发布页面。")
+      throw CoreError("Download failed. Check your connection or visit the official release page.")
     }
     let fm = FileManager.default
     let folder = fm.temporaryDirectory.appendingPathComponent(

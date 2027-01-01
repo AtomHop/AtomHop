@@ -18,22 +18,26 @@ struct Routes: View {
       HStack(spacing: 14) {
         HStack(spacing: 8) {
           Image(systemName: "magnifyingglass").foregroundStyle(p.muted)
-          TextField("搜索节点或协议", text: $m.search).textFieldStyle(.plain)
+          TextField("Search nodes or protocols", text: $m.search).textFieldStyle(.plain)
           if !m.search.isEmpty {
             Button {
               m.search = ""
             } label: {
               Image(systemName: "xmark.circle.fill")
             }
-            .buttonStyle(.plain).foregroundStyle(p.muted).help("清除搜索")
+            .buttonStyle(.plain).foregroundStyle(p.muted).help("Clear search")
           }
         }.padding(10).plate(p, 10)
-        Button("自动选择") { m.select("auto") }.disabled(m.stage != .active || m.busy)
+        Button("Automatic") { m.select("auto") }.disabled(m.stage != .active || m.busy)
       }
-      Text(m.running ? "切换前会重新验证连接，已有连接可以继续使用原线路。" : "启动代理后，可以锁定出口或恢复自动选路。")
-        .font(.system(size: 12)).foregroundStyle(p.muted)
+      Text(
+        m.running
+          ? "AtomHop checks the new route first. Existing connections can finish on their original route."
+          : "Start the proxy to pin an exit or resume automatic routing."
+      )
+      .font(.system(size: 12)).foregroundStyle(p.muted)
       if nodes.isEmpty {
-        Text("没有匹配的节点").foregroundStyle(p.muted).padding(.vertical, 24)
+        Text("No matching nodes").foregroundStyle(p.muted).padding(.vertical, 24)
       }
       LazyVStack(spacing: 0) {
         ForEach(nodes) { n in
@@ -50,13 +54,13 @@ struct Routes: View {
             Spacer()
             if active { Text("\(m.path) · \(m.latency)").foregroundStyle(p.teal).monospacedDigit() }
             if m.settings.warp == "auto" {
-              Menu("选择") {
-                Button("锁定出口") { m.select(n.name) }
-                Button("锁定出口与 WARP 入口") { m.select(n.name, warp: true) }
+              Menu("Choose") {
+                Button("Pin exit") { m.select(n.name) }
+                Button("Pin exit via WARP") { m.select(n.name, warp: true) }
                   .disabled(m.snapshot?.warp.identityReady != true)
               }.fixedSize().disabled(m.stage != .active || m.busy)
             } else {
-              Button("选择") { m.select(n.name) }.disabled(m.stage != .active || m.busy)
+              Button("Choose") { m.select(n.name) }.disabled(m.stage != .active || m.busy)
             }
           }.padding(.horizontal, 18).padding(.vertical, 12)
           if n.id != nodes.last?.id { ThinLine().padding(.leading, 52) }
@@ -74,19 +78,21 @@ struct Applications: View {
     let items = m.settings.applications
     VStack(alignment: .leading, spacing: 15) {
       HStack {
-        Button(action: m.pickApp) { Label("选择应用", systemImage: "plus") }.buttonStyle(
+        Button(action: m.pickApp) { Label("Choose app", systemImage: "plus") }.buttonStyle(
           .borderedProminent)
-        Button("填写进程名…") { m.panel = .application }
+        Button("Enter process name…") { m.panel = .application }
         Spacer()
         Text("\(items.count) / 32").monospacedDigit().foregroundStyle(p.muted)
       }.controlSize(.large).disabled(!m.canEdit)
-      Text("只匹配列表中的应用标识符或进程名。辅助进程需要单独添加，同名进程可能共用规则。")
-        .font(.system(size: 13)).foregroundStyle(p.muted)
+      Text(
+        "Rules match a bundle ID or process name. Add helpers separately. Processes with the same name may share a rule."
+      )
+      .font(.system(size: 13)).foregroundStyle(p.muted)
       if items.isEmpty {
         VStack(spacing: 12) {
           Image(systemName: "square.stack.3d.up").font(.system(size: 28)).foregroundStyle(p.teal)
-          Text("尚未选择应用").font(.system(size: 16, weight: .semibold))
-          Text("当前只提供本机代理。添加第一个应用后，默认试用 30 秒。")
+          Text("No apps selected").font(.system(size: 16, weight: .semibold))
+          Text("Only the local proxy is enabled. Add an app to try routing for 30 seconds.")
             .font(.system(size: 13)).foregroundStyle(p.muted)
         }.frame(maxWidth: .infinity).padding(.vertical, 38).plate(p)
       } else {
@@ -94,16 +100,19 @@ struct Applications: View {
           ForEach(items, id: \.self) { id in
             SummaryRow(
               icon: "app", title: id,
-              detail: m.snapshot?.capture.attached == true ? "规则已加载" : "启动后生效"
+              detail: m.snapshot?.capture.attached == true ? "Rules loaded" : "Applies on start"
             ) {
-              Button("移除") { m.removeApp(id) }.disabled(!m.canEdit)
+              Button("Remove") { m.removeApp(id) }.disabled(!m.canEdit)
             }
             if id != items.last { ThinLine().padding(.leading, 65) }
           }
         }.plate(p)
-        SummaryRow(icon: "timer", title: "运行时长", detail: "试用到期后会停止本次代理，并请求清理规则。") {
+        SummaryRow(
+          icon: "timer", title: "Session length",
+          detail: "When the trial ends, AtomHop stops the proxy and requests rule cleanup."
+        ) {
           Picker(
-            "运行时长",
+            "Session length",
             selection: Binding(
               get: { m.settings.trial ?? 0 },
               set: { seconds in
@@ -112,15 +121,19 @@ struct Applications: View {
                 m.update(.reuse, prefs: next)
               })
           ) {
-            ForEach([10, 30, 60, 120], id: \.self) { n in Text("\(n) 秒").tag(n) }
-            Text("持续运行").tag(0)
+            ForEach([10, 30, 60, 120], id: \.self) { n in Text("\(n) seconds").tag(n) }
+            Text("Until stopped").tag(0)
           }.labelsHidden().fixedSize().disabled(!m.canEdit)
         }.plate(p)
       }
-      SectionHeader(text: "接管组件")
+      SectionHeader(text: "ProxyBridge")
       ProviderRow(m: m)
-      Text(m.running ? "请先停止代理再调整应用。" : "回环、私网、链路本地和 SSH 端口保持直连。首次启用需在 macOS 中授权。")
-        .foregroundStyle(p.muted).font(.system(size: 12))
+      Text(
+        m.running
+          ? "Stop the proxy before editing apps."
+          : "Loopback, private networks, link-local addresses and SSH stay direct. macOS asks for approval on first use."
+      )
+      .foregroundStyle(p.muted).font(.system(size: 12))
     }
   }
 }
@@ -133,14 +146,17 @@ struct ProviderRow: View {
     let version = m.providerVersion.map { " \($0)" } ?? ""
     SummaryRow(
       icon: "checkmark.shield", title: "ProxyBridge" + version,
-      detail: m.providerReady ? "已安装，启动接管前将检查签名和网络冲突。" : "应用接管需要官方 4.3 或更高的 4.x 版本。"
+      detail: m.providerReady
+        ? "Installed. AtomHop checks the signature and network settings before routing."
+        : "App routing requires ProxyBridge 4.3 or later in the 4.x series."
     ) {
       if m.installing {
         ProgressView().controlSize(.small)
       } else if m.providerReady {
-        Button("重新检查", action: m.refreshProvider)
+        Button("Check again", action: m.refreshProvider)
       } else {
-        Button(m.providerVersion == nil ? "安装…" : "更新…") { m.panel = .install }.disabled(m.running)
+        Button(m.providerVersion == nil ? "Install…" : "Update…") { m.panel = .install }.disabled(
+          m.running)
       }
     }.plate(p)
   }
@@ -153,21 +169,28 @@ struct Settings: View {
   var body: some View {
     let p = Paint(scheme)
     VStack(alignment: .leading, spacing: 13) {
-      SectionHeader(text: "节点来源")
+      SectionHeader(text: "Node source")
       VStack(alignment: .leading, spacing: 10) {
         ImportActions(m: m)
-        Text(m.running ? "停止代理后才能替换节点或端口。" : "重新导入会保留本机设置。订阅地址仅在本次请求中使用。")
-          .foregroundStyle(p.muted).font(.system(size: 12))
+        Text(
+          m.running
+            ? "Stop the proxy before replacing nodes or changing ports."
+            : "Importing preserves local settings. The subscription URL is used once."
+        )
+        .foregroundStyle(p.muted).font(.system(size: 12))
       }.padding(.bottom, 3)
       if m.profile != nil {
-        SectionHeader(text: "本机服务")
+        SectionHeader(text: "Local proxy")
         VStack(spacing: 0) {
-          SummaryRow(icon: "network", title: "监听端口", detail: "仅监听 127.0.0.1，范围为 1024–65535。") {
+          SummaryRow(
+            icon: "network", title: "Listening port",
+            detail: "Only on 127.0.0.1. Choose a port from 1024 to 65535."
+          ) {
             HStack(spacing: 8) {
-              TextField("端口", text: $port).frame(width: 75)
-              Button("保存") {
+              TextField("Port", text: $port).frame(width: 75)
+              Button("Save") {
                 guard let n = Int(port), (1024...65535).contains(n) else {
-                  m.message = "请输入有效端口。"
+                  m.message = "Enter a valid port."
                   return
                 }
                 var next = m.settings
@@ -180,32 +203,40 @@ struct Settings: View {
           SummaryRow(icon: "cloud", title: "Cloudflare WARP", detail: warpDetail) {
             Picker("WARP", selection: Binding(get: { m.settings.warp }, set: { m.changeWarp($0) }))
             {
-              Text("关闭").tag("off")
-              Text("自动").tag("auto")
+              Text("Off").tag("off")
+              Text("Auto").tag("auto")
             }.labelsHidden().fixedSize().disabled(!m.canEdit)
           }
           if m.settings.warp == "auto" && m.snapshot?.warp.identityReady != true {
             ThinLine().padding(.leading, 65)
-            SummaryRow(icon: "key", title: "设备授权", detail: "未注册时，启动前需要确认 Cloudflare 条款。") {
-              Button("查看条款…") { m.changeWarp("auto") }.disabled(!m.canEdit)
+            SummaryRow(
+              icon: "key", title: "Device consent",
+              detail: "New devices require acceptance of the Cloudflare terms before startup."
+            ) {
+              Button("Read terms…") { m.changeWarp("auto") }.disabled(!m.canEdit)
             }
           }
         }.plate(p)
       }
-      SectionHeader(text: "接管组件")
+      SectionHeader(text: "ProxyBridge")
       ProviderRow(m: m)
-      SectionHeader(text: "外观与版本")
+      SectionHeader(text: "Appearance and version")
       VStack(spacing: 0) {
-        SummaryRow(icon: "circle.lefthalf.filled", title: "外观", detail: "菜单栏仅在服务就绪时点亮中央圆点。") {
-          Picker("外观", selection: $m.appearance) {
-            Text("跟随系统").tag(0)
-            Text("浅色").tag(1)
-            Text("深色").tag(2)
+        SummaryRow(
+          icon: "circle.lefthalf.filled", title: "Appearance",
+          detail: "The center dot turns orange when the proxy is ready."
+        ) {
+          Picker("Appearance", selection: $m.appearance) {
+            Text("System").tag(0)
+            Text("Light").tag(1)
+            Text("Dark").tag(2)
           }.labelsHidden().fixedSize()
         }
         ThinLine().padding(.leading, 65)
-        SummaryRow(icon: "info.circle", title: "AtomHop", detail: "桌面端与 CLI 版本 \(Core.version)") {
-          Link("使用说明", destination: URL(string: "https://github.com/AtomHop/atomhop-desktop")!)
+        SummaryRow(icon: "info.circle", title: "AtomHop", detail: "Desktop and CLI \(Core.version)")
+        {
+          Link(
+            "User guide", destination: URL(string: "https://github.com/AtomHop/atomhop-desktop")!)
         }
       }.plate(p)
     }
@@ -216,12 +247,14 @@ struct Settings: View {
     .onChange(of: m.port) { _, n in port = String(n) }
   }
   var warpDetail: String {
-    guard m.settings.warp != "off" else { return "使用普通入口，出口由当前节点提供。" }
+    guard m.settings.warp != "off" else { return "Connect to the selected node without WARP." }
     if let warp = m.snapshot?.warp {
-      if warp.inUse { return "当前使用 WARP 入口，最终出口仍为所选节点。" }
-      if warp.identityReady { return "设备已准备，\(warp.healthyCandidates) 条候选路径可用。" }
-      return "设备待准备，暂时使用普通入口。"
+      if warp.inUse { return "WARP is active. Your selected node remains the exit." }
+      if warp.identityReady {
+        return "Device ready. Available WARP routes · \(warp.healthyCandidates)"
+      }
+      return "Device pending. Connecting without WARP for now."
     }
-    return "需要时尝试 WARP，最终出口仍为所选节点。"
+    return "Use WARP when needed and keep the selected exit."
   }
 }

@@ -227,7 +227,11 @@ def run(args, root, occupied):
     if args.snapshots:
         args.snapshots.mkdir(parents=True, exist_ok=True)
         previews = list(root.glob("*.png"))
-        assert len(previews) == 9
+        assert {path.stem for path in previews} == {
+            "Welcome", "Applications", "Settings", "Stopped", "Overview",
+            "Overview-Dark", "Menu", "Menu-Dark", "Routes", "AddProcess",
+            "Subscription", "AppConsent", "WarpConsent", "Installer",
+        }
         for path in previews:
             shutil.copyfile(path, args.snapshots / path.name)
     print("Desktop guard passed with unchanged network and closed loopback port")

@@ -76,33 +76,67 @@ struct CoreError: LocalizedError {
   static func report(_ code: Int32, detail: Data) -> CoreError {
     let s = String(decoding: detail.prefix(4096), as: UTF8.self)
     let known: [(String, String)] = [
-      ("existing network client", "已有网络客户端在运行。请使用显式代理，或在独立的 Mac 上启用应用接管。"),
-      ("system proxy", "检测到其他系统代理。请保留现有网络，关闭应用接管后再试。"),
-      ("install the official", "应用接管需要官方 ProxyBridge。请在设置中查看安装方式。"),
-      ("unexpected ProxyBridge signature", "接管组件签名不符合要求。请检查官方安装包。"),
-      ("4.3 or newer", "接管组件需要 ProxyBridge 4.3 或更高的 4.x 版本。"),
-      ("mixed listener", "本机端口已被占用。请在设置中更换端口。"),
-      ("protected application", "这个应用负责网络或系统管理，无法加入接管列表。"),
-      ("duplicate application", "该应用已添加。"),
-      ("application identifier", "请填写单个应用标识符或可执行文件名，不支持通配符和路径。"),
-      ("subscription URL", "请输入一行完整的 HTTPS 订阅地址。"),
-      ("subscription refused", "服务器拒绝访问或要求跳转。请使用订阅的最终 HTTPS 地址。"),
-      ("subscription", "订阅读取失败。请核对地址、网络和 YAML 内容。"),
-      ("4 MiB", "配置太大，文件最多为 4 MiB。"),
-      ("duplicate proxy", "节点存在重名。请在源文件中修改后再导入。"),
-      ("instance holds", "此配置已有实例在运行。请从原窗口停止它。"),
-      ("cleanup", "无法确认接管规则已清理。请先检查 ProxyBridge 和系统网络设置。"),
-      ("ProxyBridge", "接管组件未能就绪。请检查首次授权或其他网络客户端。"),
-      ("WARP", "WARP 暂不可用。请检查设备状态或先使用普通入口。"),
+      (
+        "existing network client",
+        "Another network client is running. Use the explicit proxy or set up app routing on a separate Mac."
+      ),
+      (
+        "system proxy",
+        "A system proxy is already active. Turn off app routing to keep your current connection."
+      ),
+      (
+        "install the official",
+        "App routing requires ProxyBridge. Open Settings for installation instructions."
+      ),
+      (
+        "unexpected ProxyBridge signature",
+        "ProxyBridge failed signature verification. Check the official installer."
+      ),
+      (
+        "4.3 or newer",
+        "Install the official ProxyBridge CLI, version 4.3 or later in the 4.x series."
+      ),
+      ("mixed listener", "This port is already in use. Choose another port in Settings."),
+      ("protected application", "This app manages system or network access and cannot be routed."),
+      ("duplicate application", "This app is already on the list."),
+      (
+        "application identifier",
+        "Enter one bundle ID or executable name without wildcards or paths."
+      ),
+      ("subscription URL", "Enter one complete HTTPS subscription URL on a single line."),
+      (
+        "subscription refused",
+        "Access was denied or the server requested a redirect. Enter the final HTTPS URL."
+      ),
+      (
+        "subscription",
+        "Could not read the subscription. Check the URL, your connection and the YAML file."
+      ),
+      ("4 MiB", "The configuration exceeds the 4 MiB limit."),
+      ("duplicate proxy", "Give each node a unique name in the source file, then import it again."),
+      ("instance holds", "This profile is already running. Stop it from the original window."),
+      (
+        "cleanup",
+        "Could not confirm that app rules were removed. Check ProxyBridge and macOS network settings."
+      ),
+      (
+        "ProxyBridge",
+        "ProxyBridge could not start. Check macOS approvals and other network clients."
+      ),
+      ("WARP", "WARP is unavailable. Check the device status or use regular ingress."),
     ]
     if let issue = known.first(where: { s.contains($0.0) }) { return CoreError(issue.1) }
     switch code {
-    case 2: return CoreError("没有可用节点或配置格式不正确。请使用含 proxies 列表的 YAML。")
-    case 3: return CoreError("当前版本不支持该操作。")
-    case 4: return CoreError("权限不足。请检查配置目录与系统授权。")
-    case 5: return CoreError("新连接验证失败，已保留上一条可用线路。")
-    case 6: return CoreError("无法独占实例或端口，请检查是否已有服务在运行。")
-    default: return CoreError("操作未完成。请检查配置和当前网络连接。")
+    case 2: return CoreError("No usable nodes found. Choose a valid YAML file with a proxies list.")
+    case 3: return CoreError("This version does not support that action.")
+    case 4:
+      return CoreError("Permission denied. Check the profile directory and system permissions.")
+    case 5:
+      return CoreError(
+        "The new connection failed verification. The previous route is still active.")
+    case 6:
+      return CoreError("Could not reserve the instance or port. Check for another running service.")
+    default: return CoreError("Check your configuration and network connection, then try again.")
     }
   }
 }
@@ -134,7 +168,7 @@ enum Source {
 }
 
 struct Core: Sendable {
-  static let version = "0.1.0-alpha.4"
+  static let version = "0.1.0-alpha.5"
   let executable: URL
   let state: URL
   static var bundled: Core {
@@ -189,7 +223,9 @@ struct Core: Sendable {
       let data = out.fileHandleForReading.readDataToEndOfFile()
       p.waitUntilExit()
       let message = await errors.value
-      guard p.terminationReason == .exit else { throw CoreError("操作超时，请检查网络后重试。") }
+      guard p.terminationReason == .exit else {
+        throw CoreError("The request timed out. Check your connection and try again.")
+      }
       guard p.terminationStatus == 0 else {
         throw CoreError.report(p.terminationStatus, detail: message)
       }
@@ -203,7 +239,9 @@ struct Core: Sendable {
   }
   func readProfile(_ data: Data) throws -> Profile {
     let p = try Core.decoder().decode(Profile.self, from: data)
-    guard p.schema == 1 && !p.nodes.isEmpty else { throw CoreError("请使用配套版本的 AtomHop。") }
+    guard p.schema == 1 && !p.nodes.isEmpty else {
+      throw CoreError("Use the matching version of the AtomHop CLI.")
+    }
     return p
   }
   func load() async throws -> Profile {
@@ -215,7 +253,7 @@ struct Core: Sendable {
     switch source {
     case .yaml(let bytes):
       guard !bytes.isEmpty && bytes.count <= 4 * 1024 * 1024 else {
-        throw CoreError("请选择不超过 4 MiB 的 YAML 文件。")
+        throw CoreError("Choose a YAML file up to 4 MiB.")
       }
       input = bytes
     case .subscription(let link):
@@ -289,7 +327,7 @@ struct Core: Sendable {
       let detail = await errors.value
       let problem: CoreError?
       if invalid {
-        problem = CoreError("状态数据不完整，请检查应用版本。")
+        problem = CoreError("Incomplete status data. Check the app and CLI versions.")
       } else if task.terminationReason != .exit || task.terminationStatus != 0 {
         problem = CoreError.report(task.terminationStatus, detail: detail)
       } else {

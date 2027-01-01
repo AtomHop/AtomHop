@@ -31,7 +31,7 @@ struct Root: View {
         if m.profile == nil && m.page != .settings {
           if m.busy {
             Spacer()
-            ProgressView("正在读取节点…")
+            ProgressView("Loading nodes…")
             Spacer()
           } else {
             Welcome(m: m)
@@ -78,7 +78,7 @@ struct Sidebar: View {
             m.pickApp()
           } label: {
             Image(systemName: "plus").font(.system(size: 14, weight: .medium))
-          }.buttonStyle(.plain).disabled(!m.canEdit).help("添加应用")
+          }.buttonStyle(.plain).disabled(!m.canEdit).help("Add app")
         }.padding(.horizontal, 12).padding(.top, 24).padding(.bottom, 5)
         if m.settings.applications.isEmpty {
           Button {
@@ -86,7 +86,7 @@ struct Sidebar: View {
           } label: {
             HStack(spacing: 8) {
               Image(systemName: "app.dashed")
-              Text("选择应用")
+              Text("Choose app")
             }
             .font(.system(size: 13)).foregroundStyle(p.muted)
           }.buttonStyle(.plain).padding(.horizontal, 12).padding(.vertical, 5)
@@ -164,7 +164,7 @@ struct QuickPanel: View {
                 .truncationMode(.middle)
               Text(
                 m.snapshot?.routed == true
-                  ? "\(m.path) · \(m.latency)" : "\(profile.nodes.count) 个节点"
+                  ? "\(m.path) · \(m.latency)" : "Nodes · \(profile.nodes.count)"
               )
               .font(.system(size: 11)).foregroundStyle(p.muted)
             }
@@ -175,11 +175,11 @@ struct QuickPanel: View {
             m.showWindow?(.applications)
           } label: {
             HStack {
-              Text("应用接管").font(.system(size: 12, weight: .medium))
+              Text("App routing").font(.system(size: 12, weight: .medium))
               Spacer()
               Text(
                 profile.capture.applications.isEmpty
-                  ? "未启用" : "\(profile.capture.applications.count) 个应用")
+                  ? "Off" : "Selected · \(profile.capture.applications.count)")
               Image(systemName: "chevron.right").font(.system(size: 10))
             }.foregroundStyle(p.muted).tapArea()
           }.buttonStyle(.plain)
@@ -197,15 +197,16 @@ struct QuickPanel: View {
               Spacer()
               Button(action: m.copyEndpoint) { Text(verbatim: ":\(m.port)") }.buttonStyle(.plain)
                 .help(
-                  "拷贝本机代理地址")
+                  "Copy local proxy address")
             }.monospacedDigit().font(.system(size: 12)).foregroundStyle(p.muted)
           }
         } else {
           Button {
             m.showWindow?(.overview)
           } label: {
-            Label("添加节点，开始使用", systemImage: "plus.circle").frame(maxWidth: .infinity).padding(
-              .vertical, 10)
+            Label("Add nodes to get started", systemImage: "plus.circle").frame(maxWidth: .infinity)
+              .padding(
+                .vertical, 10)
           }.buttonStyle(.plain).plate(p, 10)
         }
       }.padding(16)
@@ -214,19 +215,19 @@ struct QuickPanel: View {
         Button {
           m.showWindow?(.overview)
         } label: {
-          Label("打开主窗口", systemImage: "macwindow")
+          Label("Open AtomHop", systemImage: "macwindow")
         }
         Spacer()
         Button {
           m.showWindow?(.settings)
         } label: {
           Image(systemName: "gearshape")
-        }.help("设置")
+        }.help("Settings")
         Button {
           NSApp.terminate(nil)
         } label: {
           Image(systemName: "power")
-        }.help("退出 AtomHop")
+        }.help("Quit AtomHop")
       }.buttonStyle(.plain).foregroundStyle(p.muted).padding(.horizontal, 18).padding(.vertical, 13)
     }.frame(width: 354).fixedSize(horizontal: false, vertical: true)
       .foregroundStyle(p.title).background(p.side).tint(p.accent)

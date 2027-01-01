@@ -2,9 +2,9 @@
 # The digest is reviewed in this repository, independently of the remote sidecar.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-tag=v0.1.0-alpha.4
+tag=v0.1.0-alpha.5
 archive="atomhop-$tag-macos-arm64.tar.gz"
-expected="ca40878b7e3987aef229fd44b058406e28901231c8e07ed8e0ce74b2383e2b3b"
+expected="214ca0842345389479fb52167a133c766fbde0a55dbd0e9d02588739ce3e3329"
 test "$tag" = "v$(/usr/bin/plutil -extract AtomHopRelease raw -o - Resources/Info.plist)"
 test ! -e "$1/atomhop-$tag-macos-arm64"
 mkdir -p "$1"

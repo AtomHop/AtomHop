@@ -35,7 +35,7 @@ import SwiftUI
       mark = AtomHopStatusIcon(button: b)
       b.action = #selector(togglePanel)
       b.target = self
-      b.toolTip = "AtomHop · 已停止"
+      b.toolTip = "AtomHop · Stopped"
       b.setAccessibilityLabel("AtomHop")
     }
     popover.behavior = .transient
@@ -49,9 +49,9 @@ import SwiftUI
       self?.status.button?.isEnabled = false
       if let message = self?.m.message {
         let alert = NSAlert()
-        alert.messageText = "退出前请检查代理状态"
+        alert.messageText = "Check the proxy before quitting"
         alert.informativeText = message
-        alert.addButton(withTitle: "知道了")
+        alert.addButton(withTitle: "OK")
         alert.runModal()
       }
       NSApp.reply(toApplicationShouldTerminate: true)
@@ -107,23 +107,28 @@ import SwiftUI
       return g
     }
     let app = group("AtomHop")
-    app.addItem(withTitle: "设置…", action: #selector(settings), keyEquivalent: ",").target = self
-    app.addItem(withTitle: "打开主窗口", action: #selector(show), keyEquivalent: "0").target = self
+    app.addItem(withTitle: "Settings…", action: #selector(settings), keyEquivalent: ",").target =
+      self
+    app.addItem(withTitle: "Open AtomHop", action: #selector(show), keyEquivalent: "0").target =
+      self
     app.addItem(.separator())
     app.addItem(
-      withTitle: "隐藏 AtomHop", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+      withTitle: "Hide AtomHop", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
     app.addItem(
-      withTitle: "退出 AtomHop", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-    let file = group("文件")
-    file.addItem(withTitle: "导入 YAML…", action: #selector(importFile), keyEquivalent: "o").target =
+      withTitle: "Quit AtomHop", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    let file = group("File")
+    file.addItem(withTitle: "Import YAML…", action: #selector(importFile), keyEquivalent: "o")
+      .target =
       self
-    file.addItem(withTitle: "切换代理状态", action: #selector(toggle), keyEquivalent: "k").target = self
+    file.addItem(withTitle: "Start or Stop Proxy", action: #selector(toggle), keyEquivalent: "k")
+      .target = self
     file.addItem(
-      withTitle: "关闭窗口", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-    let edit = group("编辑")
+      withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+    let edit = group("Edit")
     for (name, key, sel) in [
-      ("撤销", "z", "undo:"), ("剪切", "x", "cut:"), ("拷贝", "c", "copy:"), ("粘贴", "v", "paste:"),
-      ("全选", "a", "selectAll:"),
+      ("Undo", "z", "undo:"), ("Cut", "x", "cut:"), ("Copy", "c", "copy:"),
+      ("Paste", "v", "paste:"),
+      ("Select All", "a", "selectAll:"),
     ] {
       edit.addItem(withTitle: name, action: Selector(sel), keyEquivalent: key)
     }

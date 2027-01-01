@@ -83,7 +83,7 @@ import SwiftUI
     if width < 500 {
       view.layoutSubtreeIfNeeded()
       let h = ceil(view.fittingSize.height)
-      guard h > 110 && h < 540 else { throw CoreError("menu sizing \(h)") }
+      guard h > 110 && h < 540 else { throw CoreError("panel sizing \(name) \(h)") }
       w.setContentSize(NSSize(width: width, height: h))
     }
     w.orderBack(nil)
@@ -133,8 +133,8 @@ import SwiftUI
       mixed-port: 7897
       allow-lan: true
       proxies:
-        - {name: "东京", type: trojan, server: 127.0.0.1, port: 9, password: fixture-only}
-        - {name: "新加坡", type: anytls, server: 127.0.0.1, port: 9, password: fixture-only}
+        - {name: "Tokyo", type: trojan, server: 127.0.0.1, port: 9, password: fixture-only}
+        - {name: "Singapore", type: anytls, server: 127.0.0.1, port: 9, password: fixture-only}
       atomhop:
         capture:
           mode: transparent
@@ -164,6 +164,16 @@ import SwiftUI
       try await render(Root(m: m), "Applications")
       m.page = .settings
       try await render(Root(m: m), "Settings")
+      // Render the read-only state of every prompt. Never confirm a system action.
+      let prompts: [(Panel, String)] = [
+        (.application, "AddProcess"), (.subscription, "Subscription"), (.enable, "AppConsent"),
+        (.terms, "WarpConsent"), (.install, "Installer"),
+      ]
+      for (kind, name) in prompts {
+        let sheet = Sheet(m: m, kind: kind).background(Color(nsColor: .windowBackgroundColor))
+        try await render(sheet, name, width: 440, height: 420)
+      }
+      precondition(!m.running && !m.installing && !core.hasWarpDevice)
     }
     m.removeApp("org.example.fixture")
     try await until("remove") { !m.busy }
@@ -184,7 +194,7 @@ import SwiftUI
     m.profile = try await core.update(.reuse, changed)
     m.start()
     try await until("busy port") { !m.running }
-    precondition(m.message?.contains("端口") == true)
+    precondition(m.message?.contains("port") == true)
     m.profile = try await core.update(.reuse, prefs)
     for _ in 0..<12 {
       m.start()
@@ -233,7 +243,7 @@ import SwiftUI
       let sample = Data(
         """
         {"schema":1,"version":"\(Core.version)","service":"running","online":true,"mixed_port":17897,
-          "selection":"auto","node":"东京","ingress":"ordinary","proxy_state":"verified",
+          "selection":"auto","node":"Tokyo","ingress":"ordinary","proxy_state":"verified",
           "switch_reason":"startup","last_probe_ms":36,"healthy":2,
           "warp":{"state":"disabled","identity_ready":false,"in_use":false,"healthy_candidates":0},
           "capture":{"phase":"explicit","requested":false,"attached":false,"verified":false},

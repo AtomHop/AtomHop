@@ -24,6 +24,7 @@ jobs:
           persist-credentials: false
       - name: Verify the toolchain and released Apple Silicon CLI
         run: |
+          python3 -I Scripts/check-language.py
           sw_vers -productVersion
           xcrun swiftc --version
           bash Scripts/fetch-cli.sh build

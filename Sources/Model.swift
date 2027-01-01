@@ -3,10 +3,10 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum Page: String, CaseIterable, Identifiable {
-  case overview = "网络概览"
-  case routes = "代理线路"
-  case applications = "应用接管"
-  case settings = "设置"
+  case overview = "Overview"
+  case routes = "Routes"
+  case applications = "App routing"
+  case settings = "Settings"
   var id: String { rawValue }
   var icon: String {
     switch self {
@@ -89,29 +89,32 @@ struct History {
   var port: Int { settings.port }
   var status: String {
     switch stage {
-    case .stopped: return "已停止"
-    case .checking: return "检查中"
-    case .starting: return "连接中"
-    case .stopping: return "停止中"
+    case .stopped: return "Stopped"
+    case .checking: return "Checking"
+    case .starting: return "Connecting"
+    case .stopping: return "Stopping"
     case .active:
-      guard let s = snapshot else { return "连接中" }
-      if !s.online { return "离线" }
-      if !s.routed { return "等待可用线路" }
-      if !s.ready { return "等待接管" }
-      return "运行中"
+      guard let s = snapshot else { return "Connecting" }
+      if !s.online { return "Offline" }
+      if !s.routed { return "Finding a route" }
+      if !s.ready { return "Awaiting rules" }
+      return "Running"
     }
   }
-  var path: String { snapshot?.warp.inUse == true ? "WARP 入口" : "普通入口" }
+  var path: String { snapshot?.warp.inUse == true ? "Via WARP" : "Standard route" }
   var latency: String { snapshot?.lastProbeMs.map { "\($0) ms" } ?? "—" }
-  var current: String { snapshot?.node ?? (running ? "验证中" : "未连接") }
+  var current: String { snapshot?.node ?? (running ? "Verifying" : "Disconnected") }
   var caption: String {
     guard let s = snapshot else {
-      return settings.applications.isEmpty ? "显式代理" : "已选 \(settings.applications.count) 个应用"
+      return settings.applications.isEmpty
+        ? "Explicit proxy" : "Selected apps · \(settings.applications.count)"
     }
-    if !s.online { return "网络中断，正在等待恢复" }
-    if !s.routed { return "尚无可用线路，公网请求暂时拒绝" }
-    if s.capture.requested && !s.capture.attached { return "首次连接请在系统设置中允许 ProxyBridge" }
-    return s.capture.attached ? "应用规则已加载 · \(path)" : "显式代理 · \(path)"
+    if !s.online { return "Waiting for the network to recover" }
+    if !s.routed { return "No routes available. Public requests are blocked." }
+    if s.capture.requested && !s.capture.attached {
+      return "Allow ProxyBridge in System Settings on first use"
+    }
+    return s.capture.attached ? "App rules loaded · \(path)" : "Explicit proxy · \(path)"
   }
   var filtered: [Node] {
     let nodes = profile?.nodes ?? []
@@ -150,19 +153,21 @@ struct History {
   }
 
   func report(_ error: Error) {
-    message = (error as? CoreError)?.message ?? "操作未完成。请检查文件权限和应用版本。"
+    message =
+      (error as? CoreError)?.message
+      ?? "Check file permissions and the app version, then try again."
   }
   func importFile() {
     guard canEdit else { return }
     let picker = NSOpenPanel()
     picker.allowedContentTypes = [.yaml, .json]
     picker.canChooseDirectories = false
-    picker.prompt = "导入节点"
+    picker.prompt = "Import Nodes"
     guard picker.runModal() == .OK, let file = picker.url else { return }
     do {
       let meta = try file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
       guard meta.isRegularFile == true, (meta.fileSize ?? 0) <= 4 * 1024 * 1024 else {
-        throw CoreError("请选择不超过 4 MiB 的本地 YAML 文件。")
+        throw CoreError("Choose a local YAML file up to 4 MiB.")
       }
       try updateFile(file)
     } catch { report(error) }
@@ -186,7 +191,8 @@ struct History {
         profile = saved
         if previous == nil { page = .overview }
         if saved.skipped > 0 {
-          message = "已保存 \(saved.nodes.count) 个节点，跳过 \(saved.skipped) 个不兼容的条目。"
+          message =
+            "Imported \(saved.nodes.count). Skipped \(saved.skipped) incompatible \(saved.skipped == 1 ? "entry" : "entries")."
         }
       } catch { report(error) }
     }
@@ -211,10 +217,10 @@ struct History {
     picker.allowedContentTypes = [.applicationBundle]
     picker.directoryURL = URL(fileURLWithPath: "/Applications")
     picker.allowsMultipleSelection = false
-    picker.prompt = "添加应用"
+    picker.prompt = "Add App"
     guard picker.runModal() == .OK, let url = picker.url else { return }
     guard let id = Bundle(url: url)?.bundleIdentifier else {
-      message = "无法读取应用标识符，请改用进程名。"
+      message = "Could not read the bundle ID. Enter the process name instead."
       return
     }
     addApp(id)
@@ -224,12 +230,12 @@ struct History {
     var next = settings
     let id = name.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !id.isEmpty && next.applications.count < 32 else {
-      message = "请选择 1 到 32 个目标。"
+      message = "Select between 1 and 32 targets."
       return
     }
     guard !next.applications.contains(where: { $0.caseInsensitiveCompare(id) == .orderedSame })
     else {
-      message = "该应用已在列表中。"
+      message = "This app is already on the list."
       return
     }
     if next.applications.isEmpty { next.trial = 30 }
@@ -293,7 +299,7 @@ struct History {
         guard token == attempt && stage == .checking && !closing else { return }
         guard saved.nodes == profile.nodes && Preferences(saved) == Preferences(profile) else {
           self.profile = saved
-          throw CoreError("服务配置已变更，请核对应用和端口后再启动。")
+          throw CoreError("The profile changed. Review the apps and port before starting.")
         }
         let runner = Service(core: core, consent: consent && settings.warp != "off")
         let owner = runner.id
@@ -347,7 +353,7 @@ struct History {
     if let error {
       report(error)
     } else if !closing && settings.trial != nil && stageBeforeExit == .active {
-      message = "本次应用接管已结束，代理已停止。"
+      message = "The app routing session ended and the proxy stopped."
     }
     if closing { onQuit?() }
   }
@@ -368,7 +374,9 @@ struct History {
       defer { installing = false }
       do {
         let file = try await Provider.download()
-        guard NSWorkspace.shared.open(file) else { throw CoreError("无法打开安装器。") }
+        guard NSWorkspace.shared.open(file) else {
+          throw CoreError("Could not open the installer.")
+        }
       } catch { report(error) }
     }
   }
