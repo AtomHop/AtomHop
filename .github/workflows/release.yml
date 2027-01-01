@@ -37,7 +37,7 @@ jobs:
           run=$(gh run list --workflow macos.yml --branch main --commit "$GITHUB_SHA" --event push \
             --limit 1 --json databaseId,conclusion --jq '.[] | select(.conclusion == "success") | .databaseId')
           test -n "$run"
-          gh run download "$run" --name atomhop-desktop-arm64 --dir artifacts
+          gh run download "$run" --name atomhop-arm64 --dir artifacts
           cd artifacts
           for file in "AtomHop-$TAG-macos-arm64.zip" "atomhop-core-$TAG-macos-arm64.tar.gz"; do
             test -s "$file" && test -s "$file.sha256"
@@ -56,14 +56,14 @@ jobs:
           Build and open AtomHop on Apple Silicon with macOS 14 or later, Homebrew and up-to-date Apple Command Line Tools.
 
           ```sh
-          brew install atomhop/tap/atomhop-desktop && atomhop-desktop
+          brew install atomhop/tap/atomhop && atomhop
           ```
 
           The [Homebrew formula](https://github.com/AtomHop/homebrew-tap) verifies the Swift source and the precompiled Rust library. It links one application executable on your Mac. The library and checksum below are build inputs for Homebrew. You can install without a Rust toolchain or the full Xcode app.
 
-          Run `atomhop-desktop` to open the app again. Only routing selected apps requires the official ProxyBridge component and macOS approval.
+          Run `atomhop` to open the app again. Only routing selected apps requires the official ProxyBridge component and macOS approval.
           NOTES
-            gh release create "$TAG" --verify-tag --prerelease --title "AtomHop Desktop $TAG" \
+            gh release create "$TAG" --verify-tag --prerelease --title "AtomHop $TAG" \
               --notes-file notes.md "$core" "$core.sha256"
           fi
           mkdir verified

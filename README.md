@@ -22,12 +22,14 @@ The screenshots use sample data from integration tests. The installed app displa
 On an Apple Silicon Mac with [Homebrew](https://brew.sh/) on your shell path and up-to-date Apple Command Line Tools, paste this line in Terminal. It builds AtomHop on your Mac and opens the main window.
 
 ```sh
-brew install atomhop/tap/atomhop-desktop && atomhop-desktop
+brew install atomhop/tap/atomhop && atomhop
 ```
 
-The [Homebrew formula](https://github.com/AtomHop/homebrew-tap) checks the SHA-256 hashes of the Swift source and a precompiled Rust static library. The Apple Command Line Tools compile the Swift UI and link the engine into a single executable. Homebrew installs the resulting app and a short launcher script. You can install without Rust or the full Xcode app. You can close Terminal when the window opens. For later launches, run `atomhop-desktop` or keep the app in your Dock.
+The [Homebrew formula](https://github.com/AtomHop/homebrew-tap) checks the SHA-256 hashes of the Swift source and a precompiled Rust static library. The Apple Command Line Tools compile the Swift UI and link the engine into a single executable. Homebrew installs the resulting app and a short launcher script. You can install without Rust or the full Xcode app. You can close Terminal when the window opens. For later launches, run `atomhop` or keep the app in your Dock.
 
-Homebrew manages the local build in `$(brew --prefix)/opt/atomhop-desktop/libexec/AtomHop.app`. It has a local ad hoc signature. Keep [macOS protections](https://support.apple.com/en-us/102445) enabled. If you installed an older cask, [remove that copy first](https://github.com/AtomHop/homebrew-tap#upgrade-or-remove). Desktop builds share a private profile.
+Homebrew manages the local build in `$(brew --prefix)/opt/atomhop/libexec/AtomHop.app`. It has a local ad hoc signature. Keep [macOS protections](https://support.apple.com/en-us/102445) enabled. If you used an earlier formula or cask, follow the [upgrade instructions](https://github.com/AtomHop/homebrew-tap#upgrade-or-remove). Your existing profile stays in place.
+
+If you use the [standalone CLI](https://github.com/AtomHop/atomhop-cli) too, keep its executable in a separate directory and run `./atomhop` there. The Homebrew command `atomhop` opens the Mac app.
 
 ## How it runs
 
@@ -64,7 +66,7 @@ Stop the proxy, open **App routing**, then select an app or enter its exact proc
 
 AtomHop stores plaintext node credentials and any device keys in the private directory `~/Library/Application Support/AtomHop/State`. Keep this directory out of shared folders and version control. The engine uses your subscription URL in memory for one download. The limit is 4 MiB and redirects are refused. The provider receives temporary app rules and the local SOCKS address. Other users on the same Mac can reach the unauthenticated loopback port.
 
-Quit AtomHop before running `brew uninstall --formula atomhop/tap/atomhop-desktop`. Removal preserves your private state and the optional, separately installed ProxyBridge component.
+Quit AtomHop before running `brew uninstall --formula atomhop/tap/atomhop`. Removal preserves your private state and the optional, separately installed ProxyBridge component.
 
 ## Build and test
 
