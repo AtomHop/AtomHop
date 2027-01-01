@@ -236,7 +236,7 @@ struct Settings: View {
         SummaryRow(icon: "info.circle", title: "AtomHop", detail: "Version \(Core.version)")
         {
           Link(
-            "User guide", destination: URL(string: "https://github.com/AtomHop/atomhop-desktop")!)
+            "User guide", destination: URL(string: "https://github.com/AtomHop/atomhop")!)
         }
       }.plate(p)
     }
