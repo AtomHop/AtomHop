@@ -1,6 +1,13 @@
 name: macOS desktop
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Hosted Apple Silicon image
+        type: choice
+        required: true
+        default: macos-26
+        options: [macos-26, macos-15]
   push:
     branches: [main]
   pull_request:
@@ -9,14 +16,17 @@ permissions:
   contents: read
 jobs:
   app:
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Verify the released Apple Silicon CLI
-        run: bash Scripts/fetch-cli.sh build
+      - name: Verify the toolchain and released Apple Silicon CLI
+        run: |
+          sw_vers -productVersion
+          xcrun swiftc --version
+          bash Scripts/fetch-cli.sh build
       - name: Build a standalone application and validate the archive
         run: |
           set -euo pipefail
