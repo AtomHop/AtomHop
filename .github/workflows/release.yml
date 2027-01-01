@@ -1,0 +1,36 @@
+name: Publish tested preview
+on:
+  push:
+    tags: ["v*-alpha.*"]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Publish matching successful builds of the main commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]]
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          mkdir artifacts
+          verify_artifact() {
+            local workflow="$1" name="$2" file="$3" run
+            run=$(gh run list --workflow "$workflow" --branch main --commit "$GITHUB_SHA" --event push \
+              --limit 1 --json databaseId,conclusion --jq '.[] | select(.conclusion == "success") | .databaseId')
+            test -n "$run"
+            gh run download "$run" --name "$name" --dir artifacts
+            (cd artifacts && test -s "$file" && test -s "$file.sha256" && \
+              sha256sum "$file" | cmp - "$file.sha256")
+          }
+          verify_artifact macos.yml atomhop-desktop-arm64 "AtomHop-$TAG-macos-arm64.zip"
+          gh release create "$TAG" --verify-tag --prerelease --title "AtomHop Desktop $TAG" \
+            --notes "Apple Silicon preview for macOS 14+. Includes the AtomHop CLI. Selected apps use the separately installed official ProxyBridge CLI. macOS approval is required. The AtomHop desktop build is ad-hoc signed and has no Apple notarization." \
+            "artifacts/AtomHop-$TAG-macos-arm64.zip" "artifacts/AtomHop-$TAG-macos-arm64.zip.sha256"

@@ -1,0 +1,228 @@
+import SwiftUI
+
+struct Power: View {
+  @ObservedObject var m: Model
+  @Environment(\.colorScheme) var scheme
+  var body: some View {
+    HStack(spacing: 10) {
+      if m.busy || m.stage == .checking || m.stage == .stopping {
+        ProgressView().controlSize(.small)
+      }
+      Text(m.status).foregroundStyle(Paint(scheme).muted).font(.system(size: 13, weight: .medium))
+      Toggle("启用代理", isOn: Binding(get: { m.running }, set: { _ in m.toggle() }))
+        .labelsHidden().toggleStyle(.switch).tint(Paint(scheme).accent)
+        .disabled(
+          m.stage == .stopping || (!m.running && (m.busy || m.profile == nil || m.installing))
+        )
+        .help(m.running ? "停止代理" : "启动代理")
+    }
+  }
+}
+
+struct ImportActions: View {
+  @ObservedObject var m: Model
+  var body: some View {
+    HStack(spacing: 12) {
+      Button(action: m.importFile) { Label("导入 YAML", systemImage: "doc.badge.plus") }
+        .buttonStyle(.borderedProminent)
+      Button {
+        m.panel = .subscription
+      } label: {
+        Label("添加订阅", systemImage: "link")
+      }
+    }.controlSize(.large).disabled(!m.canEdit)
+  }
+}
+
+struct Welcome: View {
+  @ObservedObject var m: Model
+  @Environment(\.colorScheme) var scheme
+  var body: some View {
+    let p = Paint(scheme)
+    VStack(spacing: 0) {
+      Spacer()
+      Journey(destination: "auto", online: true).frame(maxWidth: 580)
+      Text("让选中的应用走自己的线路").font(.system(size: 25, weight: .semibold)).padding(.top, 26)
+      Text("从配置文件或 HTTPS 订阅导入节点。默认只提供本机代理。")
+        .font(.system(size: 14)).foregroundStyle(p.muted).padding(.top, 11)
+      ImportActions(m: m).padding(.top, 28)
+      Text("节点凭据仅保存在这台 Mac 上").font(.system(size: 12)).foregroundStyle(p.soft).padding(.top, 16)
+      Spacer()
+    }.frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+}
+
+struct RoutePicker: View {
+  @ObservedObject var m: Model
+  var compact = false
+  @Environment(\.colorScheme) var scheme
+  var body: some View {
+    let p = Paint(scheme)
+    Menu {
+      Button("自动选择") { m.select("auto") }
+      Divider()
+      ForEach(Array((m.profile?.nodes ?? []).prefix(16))) { node in
+        Button(node.name) { m.select(node.name) }
+      }
+      if (m.profile?.nodes.count ?? 0) > 16 {
+        Divider()
+        Button("全部线路…") { m.showWindow?(.routes) }
+      }
+    } label: {
+      HStack(spacing: 5) {
+        if !compact {
+          Image(
+            systemName: m.snapshot?.selection == "auto" || m.snapshot == nil
+              ? "wand.and.stars" : "pin")
+        }
+        Text(m.snapshot?.selection == "auto" || m.snapshot == nil ? "自动选择" : "手动选择")
+          .font(.system(size: 12, weight: .medium))
+        Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .medium))
+      }.foregroundStyle(p.teal)
+        .padding(.horizontal, 10).padding(.vertical, 5)
+        .background(p.accent.opacity(0.09), in: Capsule())
+    }
+    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+    .disabled(m.stage != .active || m.busy)
+  }
+}
+
+struct Rate: View {
+  let upload: Bool
+  let samples: [Double]
+  @Environment(\.colorScheme) var scheme
+  var body: some View {
+    let p = Paint(scheme)
+    HStack(alignment: .bottom, spacing: 7) {
+      VStack(alignment: .leading, spacing: 6) {
+        HStack(spacing: 4) {
+          Image(systemName: upload ? "arrow.up" : "arrow.down").foregroundStyle(
+            upload ? p.orange : p.teal)
+          Text(upload ? "上传" : "下载").foregroundStyle(p.muted)
+        }.font(.system(size: 12, weight: .medium))
+        Text(History.display(samples.last)).font(.system(size: 18, weight: .medium))
+          .monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
+      }
+      Spacer(minLength: 0)
+      Spark(upload: upload, samples: samples)
+    }.frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
+struct RouteCard: View {
+  @ObservedObject var m: Model
+  @Environment(\.colorScheme) var scheme
+  private var city: String {
+    let key = m.current.lowercased()
+    for (tag, patterns) in [
+      ("tokyo", ["东京", "tokyo", "東京"]), ("frankfurt", ["frankfurt", "法兰克福"]),
+      ("singapore", ["singapore", "新加坡"]), ("sanfrancisco", ["旧金山", "san francisco"]),
+    ] {
+      if patterns.contains(where: { key.contains($0) }) { return tag }
+    }
+    return m.snapshot?.routed == true ? "node" : "auto"
+  }
+  var body: some View {
+    let p = Paint(scheme)
+    VStack(spacing: 0) {
+      VStack(spacing: 0) {
+        HStack {
+          Text(m.snapshot?.routed == true ? m.path : "默认线路").font(
+            .system(size: 14, weight: .semibold))
+          Spacer()
+          RoutePicker(m: m)
+        }.padding(.horizontal, 22).padding(.top, 14)
+        Journey(destination: city, online: m.snapshot?.routed == true)
+          .overlay(alignment: .top) {
+            if m.snapshot?.routed == true {
+              Text(m.latency).font(.system(size: 13, weight: .semibold)).monospacedDigit()
+                .foregroundStyle(p.teal).padding(.top, 9)
+            }
+          }
+        HStack(spacing: 0) {
+          Text("这台 Mac").frame(maxWidth: .infinity)
+          Spacer().frame(maxWidth: .infinity)
+          Text(m.current).lineLimit(1).truncationMode(.middle).help(m.current).frame(
+            maxWidth: .infinity)
+        }.font(.system(size: 13, weight: .semibold)).padding(.bottom, 18)
+      }.background(
+        p.color(0xF0F8F8, 0x203539), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+      ThinLine()
+      HStack(spacing: 20) {
+        VStack(alignment: .leading, spacing: 5) {
+          Text("活跃 TCP 连接").font(.system(size: 12, weight: .medium)).foregroundStyle(p.muted)
+          Text("\(m.snapshot?.traffic.activeTcp ?? 0)").font(.system(size: 20, weight: .medium))
+            .monospacedDigit()
+        }.frame(maxWidth: .infinity, alignment: .leading)
+        Divider().frame(height: 40)
+        Rate(upload: false, samples: m.history.down)
+        Divider().frame(height: 40)
+        Rate(upload: true, samples: m.history.up)
+      }.padding(.horizontal, 22).padding(.vertical, 16)
+    }.plate(p)
+  }
+}
+
+struct SummaryRow<Right: View>: View {
+  let icon: String
+  let title: String
+  let detail: String
+  @ViewBuilder var right: () -> Right
+  @Environment(\.colorScheme) var scheme
+  var body: some View {
+    let p = Paint(scheme)
+    HStack(spacing: 13) {
+      Image(systemName: icon).font(.system(size: 16, weight: .medium))
+        .foregroundStyle(p.teal).frame(width: 34, height: 34).background(
+          p.teal.opacity(0.08), in: Circle())
+      VStack(alignment: .leading, spacing: 4) {
+        Text(title).font(.system(size: 14, weight: .medium)).lineLimit(1).truncationMode(.middle)
+        Text(detail).font(.system(size: 12)).foregroundStyle(p.muted).fixedSize(
+          horizontal: false, vertical: true)
+      }
+      Spacer(minLength: 10)
+      right()
+    }.padding(.horizontal, 18).padding(.vertical, 13)
+  }
+}
+
+struct Overview: View {
+  @ObservedObject var m: Model
+  @Environment(\.colorScheme) var scheme
+  var body: some View {
+    let p = Paint(scheme)
+    VStack(alignment: .leading, spacing: 20) {
+      RouteCard(m: m)
+      HStack {
+        Text("网络状态").font(.system(size: 17, weight: .semibold))
+        Spacer()
+        Text(m.caption).foregroundStyle(p.muted).font(.system(size: 12))
+      }
+      VStack(spacing: 0) {
+        SummaryRow(
+          icon: "network", title: "127.0.0.1:\(m.port)", detail: "HTTP CONNECT 与 SOCKS5 共用本机端口"
+        ) {
+          Button("拷贝 SOCKS 地址", action: m.copyEndpoint)
+        }
+        ThinLine().padding(.leading, 65)
+        SummaryRow(
+          icon: "arrow.triangle.branch", title: "\(m.profile?.nodes.count ?? 0) 个节点",
+          detail: m.running ? "\(m.snapshot?.healthy ?? 0) 个节点通过最近一次检测" : "启动后自动验证线路"
+        ) {
+          Button("查看线路") { m.page = .routes }
+        }
+        ThinLine().padding(.leading, 65)
+        SummaryRow(
+          icon: "square.stack.3d.up",
+          title: m.settings.applications.isEmpty
+            ? "显式代理" : "已选 \(m.settings.applications.count) 个应用",
+          detail: m.settings.applications.isEmpty
+            ? "只处理主动连接本机代理的请求"
+            : m.snapshot?.capture.attached == true ? "接管规则已加载，单个应用的流量需要独立验证" : "在系统授权后为所选应用加载规则"
+        ) {
+          Button("管理应用") { m.page = .applications }
+        }
+      }.plate(p)
+    }
+  }
+}

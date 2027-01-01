@@ -1,0 +1,15 @@
+/build/
+/dist/
+.DS_Store
+*.app/
+*.log
+*.key
+*.pem
+*.p12
+*.mobileprovision
+*.provisionprofile
+*.pkg
+*.dmg
+*.local.*
+.env*
+__pycache__/
