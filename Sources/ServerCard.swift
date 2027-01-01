@@ -92,6 +92,7 @@ struct ServerCard: View {
   @Environment(\.colorScheme) var scheme
   var p: Paint { Paint(scheme) }
   var active: Bool {
+    guard m.running else { return false }
     if top == nil { return m.routes.values.contains { $0.verified && $0.node == s.id } }
     return top == true && m.current?.verified == true && m.current?.node == s.id
   }

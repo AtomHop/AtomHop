@@ -82,16 +82,8 @@ struct CoverageControl: View {
         Spacer()
         Label(m.t("System Route"), systemImage: "globe").font(.callout).foregroundStyle(p.muted)
         Divider().frame(height: 14).padding(.horizontal, 4)
-        Button {
-          m.sheet = .overwrite
-        } label: {
-          HStack(spacing: 4) {
-            Text(m.t("Overwrite…"))
-            if m.ruleCount > 0 {
-              Text(String(m.ruleCount)).font(.caption.monospacedDigit())
-            }
-          }
-        }.buttonStyle(.link).disabled(m.busy)
+        Button(m.t("Advanced Settings")) { m.sheet = .overwrite }
+          .buttonStyle(.link).disabled(m.busy)
       }
       GeometryReader { g in
         let gap = (g.size.width - 88) / 3

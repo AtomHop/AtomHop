@@ -14,9 +14,9 @@
 "Uses the proxy for common online services." = "常用的海外服务通过代理访问。";
 "Covers more sites and uses more proxy data." = "覆盖更多网站，代理流量也会增加。";
 "Routes all supported public traffic through the proxy. Highest proxy data use." = "所有支持的公网请求都走代理，流量消耗最高。";
-"Overwrite…" = "覆盖配置…";
-"Overwrite" = "覆盖配置";
-"These rules apply to all routes, including agents. Other requests keep their usual route." = "规则对系统和所有智能体生效。未匹配的请求仍走原来的线路。";
+"Advanced Settings" = "高级配置";
+"Routing Overrides" = "覆盖配置";
+"These rules override System Route and agent settings for matching requests only. Everything else keeps its usual route. Local and protected VPN traffic stays on the system network." = "这些规则会覆盖系统线路和智能体的原有设置，只对匹配的请求生效。其他请求仍按原设置处理，本地和受 VPN 保护的流量继续由系统接管。";
 "Custom YAML rules" = "自定义 YAML 规则";
 "Leave this blank to remove custom rules. Changes apply to new connections." = "留空并保存可移除自定义规则。更改对新连接生效。";
 "Lines %@ match all traffic and will be ignored. Your default route stays unchanged." = "第 %@ 行会匹配全部流量，保存时将忽略这些行。原来的默认线路保持不变。";

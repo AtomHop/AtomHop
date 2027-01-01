@@ -69,7 +69,7 @@ struct Sidebar: View {
             if m.busy && !m.ready {
               ProgressView().controlSize(.small)
             } else if m.running {
-              Brand(width: 38).overlay(Circle().fill(p.signal).frame(width: 8, height: 8))
+              Brand(width: 38)
                 .transition(.scale.combined(with: .opacity))
             } else {
               Image(systemName: "power").font(.system(size: 26, weight: .medium))
@@ -101,17 +101,7 @@ struct Sidebar: View {
   }
   func row(_ id: String, _ text: String, _ icon: String) -> some View {
     let selected = m.page == id
-    let inherits = m.follows(id)
-    let verified = m.running && m.routes[id]?.verified == true
-    let missing = m.owners.first(where: { $0.id == id })?.missing == true
-    let waiting =
-      m.running && !verified && m.routes[id]?.reason == "starting" && m.groups[id]?.isEmpty == false
-    let warning = missing || (m.running && !verified && !waiting)
-    let state =
-      missing
-      ? "Not installed"
-      : inherits
-        ? "System Route" : waiting ? "Checking" : warning ? "No route" : verified ? "Running" : ""
+    let indicator = id == "settings" ? nil : m.indicator(id)
     return Button {
       m.page = id
       m.search = ""
@@ -120,24 +110,65 @@ struct Sidebar: View {
         Image(systemName: icon).font(.system(size: 16, weight: .medium)).frame(width: 21)
         VStack(alignment: .leading, spacing: 2) {
           Text(m.t(text)).font(.system(size: 13.5, weight: selected ? .semibold : .medium)).lineLimit(1)
-          if id != "settings" && (inherits || warning || waiting) {
-            Text(m.t(state)).font(.system(size: 11)).foregroundStyle(p.muted)
+          if let indicator, indicator.showsCaption {
+            Text(m.t(indicator.label)).font(.system(size: 11)).foregroundStyle(p.muted)
           }
         }
         Spacer(minLength: 1)
-        if id != "settings" {
-          if inherits {
-            Image(systemName: "globe").foregroundStyle(p.muted)
-          } else if warning {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-          } else {
-            Circle().fill(verified ? p.signal : p.soft.opacity(0.62)).frame(width: 8, height: 8)
-          }
+        if let indicator {
+          RouteStatus(indicator: indicator, visible: m.visible)
+            .frame(width: 16, height: 16).accessibilityHidden(true)
         }
       }.foregroundStyle(selected ? p.teal : p.title)
         .padding(.horizontal, 11).frame(minHeight: 44)
         .background(selected ? p.selected : Color.clear, in: RoundedRectangle(cornerRadius: 10))
         .tapArea()
-    }.buttonStyle(.plain).accessibilityValue(id == "settings" ? "" : m.t(state))
+    }.buttonStyle(.plain).accessibilityValue(indicator.map { m.t($0.label) } ?? "")
+  }
+}
+
+enum RouteIndicator {
+  case inherited, stopped, checking, ready, unavailable, missing
+
+  var label: String {
+    switch self {
+    case .inherited: return "Follows System Route"
+    case .stopped: return "Stopped"
+    case .checking: return "Checking"
+    case .ready: return "Running"
+    case .unavailable: return "No route"
+    case .missing: return "Not installed"
+    }
+  }
+
+  var showsCaption: Bool { self != .stopped && self != .ready }
+}
+
+private struct RouteStatus: View {
+  let indicator: RouteIndicator
+  let visible: Bool
+  @Environment(\.colorScheme) private var scheme
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  var body: some View {
+    let p = Paint(scheme)
+    switch indicator {
+    case .inherited:
+      Image(systemName: "globe").foregroundStyle(p.muted)
+    case .unavailable, .missing:
+      Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+    case .stopped, .checking:
+      Circle().fill(p.soft.opacity(0.65)).frame(width: 8, height: 8)
+    case .ready:
+      ZStack {
+        if visible && !reduceMotion {
+          Circle().fill(p.signal).frame(width: 16, height: 16)
+            .phaseAnimator([false, true]) { ring, expanded in
+              ring.scaleEffect(expanded ? 1 : 0.6).opacity(expanded ? 0.08 : 0.28)
+            } animation: { _ in .easeInOut(duration: 1.25) }
+        }
+        Circle().fill(p.signal).frame(width: 8, height: 8)
+      }
+    }
   }
 }

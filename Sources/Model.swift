@@ -223,7 +223,7 @@ struct Rates {
       return sources == .orderedSame ? a.id < b.id : sources == .orderedAscending
     }
   }
-  var visible = true
+  @Published var visible = true
   var onState: ((Bool, String) -> Void)?
   var onQuit: (() -> Void)?
   private var timer: Timer?
@@ -248,6 +248,16 @@ struct Rates {
     groups.filter { $0.value.contains(server.id) }.keys.map(title).sorted()
   }
   func follows(_ id: String) -> Bool { id != "system" && groups[id] == nil }
+  func indicator(_ id: String) -> RouteIndicator {
+    if follows(id) { return .inherited }
+    guard running else { return .stopped }
+    if owners.contains(where: { $0.id == id && $0.missing }) { return .missing }
+    guard groups[id]?.isEmpty == false else { return .unavailable }
+    guard let route = routes[id] else { return .checking }
+    if route.verified && route.online { return .ready }
+    if route.reason == "starting" && route.online { return .checking }
+    return .unavailable
+  }
   var effective: String { follows(page) ? "system" : page }
   var current: RouteState? { routes[effective] }
   var active: Server? { servers.first { $0.id == current?.node } }
@@ -386,17 +396,21 @@ struct Rates {
       }
     }
   }
+  func checkOverwrite(_ text: String) async throws -> [Int] {
+    guard ready, !closing else { throw CoreError("The workspace is unavailable.") }
+    guard text.utf8.count <= 128 * 1024 else { throw CoreError("Keep the overwrite under 128 KiB.") }
+    let checked = try await core.call(["op": "checkOverwrite"], data: Data(text.utf8))
+    return checked.ignored ?? []
+  }
+
   func submitOverwrite(_ text: String, confirmed: Bool) async throws -> [Int] {
     guard ready, !busy, !closing else { throw CoreError("The workspace is unavailable.") }
     busy = true
     defer { busy = false }
-    let data = Data(text.utf8)
-    guard data.count <= 128 * 1024 else { throw CoreError("Keep the overwrite under 128 KiB.") }
-    let checked = try await core.call(["op": "checkOverwrite"], data: data)
-    let ignored = checked.ignored ?? []
+    let ignored = try await checkOverwrite(text)
     if !confirmed && !ignored.isEmpty { return ignored }
     guard !closing else { throw CoreError("The workspace is unavailable.") }
-    let response = try await core.call(["op": "overwrite"], data: data)
+    let response = try await core.call(["op": "overwrite"], data: Data(text.utf8))
     message = nil
     apply(response)
     return []

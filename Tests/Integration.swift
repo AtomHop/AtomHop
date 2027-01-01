@@ -171,6 +171,21 @@ import SwiftUI
     guard m.ready, m.coverage == .balanced else { throw CoreError(m.message ?? "workspace") }
     precondition(m.ruleCount == 0 && m.overwrite.isEmpty)
     let rules = "rules:\n  - DOMAIN-SUFFIX,example.org,DIRECT\n  - DOMAIN,docs.example.net,PROXY\n  - MATCH,REJECT\n  - IP-CIDR6,::/0,PROXY"
+    let invalid = "rules:\n  - DOMAIN,docs.example.org,DIREKT"
+    let review = await OverwriteReview.check(rules, in: m)
+    precondition(review.issue == nil && review.ignored == [4, 5])
+    precondition(review.canSave(rules, current: ""))
+    precondition(!review.canSave(invalid, current: ""))
+    precondition(!review.canSave(rules, current: rules))
+    for bad in [invalid, "rules:\n  - MATCH,DIREKT", "rules:\n - [bad", "dns: true",
+                "rules:\n  - IP-CIDR,0.0.0.0/0,TYPO", String(repeating: "#", count: 131073)] {
+      let blocked = await OverwriteReview.check(bad, in: m)
+      precondition(blocked.issue != nil && !blocked.canSave(bad, current: ""))
+    }
+    let clear = await OverwriteReview.check("", in: m)
+    precondition(clear.canSave("", current: rules))
+    precondition(m.overwrite.isEmpty && !m.busy)
+    print("Invalid, stale, oversized and unchanged drafts cannot be saved")
     let ignored = try await m.submitOverwrite(rules, confirmed: false)
     precondition(ignored == [4, 5] && m.overwrite.isEmpty)
     _ = try await m.submitOverwrite(rules, confirmed: true)
@@ -257,6 +272,24 @@ import SwiftUI
     print(
       "Name and latency sort, reverse order, unknowns last, search and membership isolation passed")
     m.readings = [:]
+    precondition(m.indicator("system") == .stopped && m.indicator("codex") == .stopped)
+    precondition(m.indicator("editor") == .inherited)
+    m.running = true
+    precondition(m.indicator("system") == .checking)
+    let good = RouteState(
+      node: ids[0], ms: 36, ingress: "ordinary", reason: "available", online: true,
+      verified: true, observed: true, uploaded: 10, downloaded: 15)
+    m.routes = ["system": good, "codex": good]
+    precondition(m.indicator("system") == .ready && m.indicator("codex") == .ready)
+    precondition(m.indicator("editor") == .inherited)
+    m.routes["codex"] = RouteState(
+      node: nil, ms: nil, ingress: nil, reason: "unavailable", online: true, verified: false,
+      observed: false, uploaded: 0, downloaded: 0)
+    precondition(m.indicator("codex") == .unavailable && m.indicator("system") == .ready)
+    m.running = false
+    precondition(m.indicator("codex") == .stopped && m.indicator("system") == .stopped)
+    m.routes = [:]
+    print("Stopped, checking, healthy, unavailable and inherited states passed")
     if pictures {
       try await render(Root(m: m), "Stopped")
       m.page = "settings"
@@ -288,6 +321,11 @@ import SwiftUI
         WorkspaceSheet(m: m, kind: .overwrite)
           .frame(width: 560, height: 445).background(Color(nsColor: .windowBackgroundColor)),
         "Overwrite-Chinese", dark: true, width: 560, height: 445)
+      try await render(
+        OverwriteEditor(m: m, initial: invalid).padding(26)
+          .frame(width: 560, height: 445).background(Color(nsColor: .windowBackgroundColor)),
+        "Invalid-Draft", width: 560, height: 445)
+      m.routes["codex"] = good
       m.page = "system"
       try await render(Root(m: m), "System-Chinese", dark: true)
       m.language = .en

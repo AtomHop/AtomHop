@@ -4,7 +4,7 @@ Pick a pool of servers for your Mac and a separate pool for each agent that need
 
 ![System Route with sample servers](Docs/Overview.png)
 
-**Development preview 0.1.0-alpha.9** for Apple Silicon on macOS 14 or later. The [Homebrew tap](https://github.com/AtomHop/homebrew-tap) tracks published builds. A commit on main does not update the tap.
+**Development preview 0.1.0-alpha.10** for Apple Silicon on macOS 14 or later. The [Homebrew tap](https://github.com/AtomHop/homebrew-tap) tracks published builds. A commit on main does not update the tap.
 
 ## Install the published build
 
@@ -33,6 +33,7 @@ AtomHop checks for existing network clients before activation. Avoid testing on 
 - In **System Route**, drag a server up to include it or down to remove it. The plus and minus buttons do the same. Search and sort by name or latency on every page. Unknown measurements appear last in either direction.
 - AtomHop looks for Codex, Claude Code and Antigravity on launch. An unassigned agent uses System Route. Assigning a server gives it a dedicated route for public traffic. Confirm the scope before assigning a shared host such as VS Code. A server can belong to multiple pools.
 - Turn on the logo switch to start all routes together. Empty configured pools prevent startup. If every server in a dedicated pool fails, that agent's public requests fail until a member recovers. Choose **Use System Route** to explicitly return to system behavior.
+- A green dot marks a verified route. Its gentle pulse respects Reduce Motion. Gray means stopped or checking, and an amber warning marks an unavailable route. A globe with **Follows System Route** indicates an agent without a dedicated pool.
 - Close the window to keep routing. Click the menu bar icon to reopen it. Quit AtomHop to stop the session.
 
 ![Configuration with sample servers sorted by latency](Docs/Configuration.png)
@@ -50,9 +51,9 @@ AtomHop checks for existing network clients before activation. Avoid testing on 
 
 Screenshots are rendered by the native integration tests using sample data.
 
-## Overwrite
+## Advanced settings
 
-To add an exception, open **Configuration → Proxy Coverage → Overwrite**. The same local rules apply to System Route and dedicated agents. They stay in place when you import more servers or coverage updates. Leave the editor empty if you only need the normal coverage settings.
+To add an exception, open **Configuration → Proxy Coverage → Advanced Settings**. The same local rules apply to System Route and dedicated agents. They stay in place when you import more servers or coverage updates. Leave the editor empty if you only need the normal coverage settings.
 
 ```yaml
 rules:
@@ -61,7 +62,7 @@ rules:
   - DOMAIN,docs.example.net,PROXY
 ```
 
-Only the first matching rule applies. `DIRECT` uses the system network. `PROXY` uses the current route's own servers. `REJECT` blocks the request. For IPv6 use `IP-CIDR6`. AtomHop warns about `MATCH` and `/0` rules and skips them so the fallback stays intact. Invalid edits leave the last valid rules active. Saving or clearing affects new connections.
+Only the first matching rule applies. `DIRECT` uses the system network. `PROXY` uses the current route's own servers. `REJECT` blocks the request. For IPv6 use `IP-CIDR6`. AtomHop warns about `MATCH` and `/0` rules and skips them so the fallback stays intact. The editor checks the draft before enabling Save and points to the first invalid line. Saving checks it again. Invalid edits leave the last valid rules active. Saving or clearing affects new connections.
 
 On a supported Cisco Secure Client or AnyConnect split-include VPN, protected networks, supplemental internal DNS suffixes and the VPN endpoint take precedence over custom rules. A direct connection follows macOS routing. It can still use a regular network when the VPN disconnects. If a destination must only be reachable through a VPN, keep that restriction in your VPN policy. See [routing details](https://github.com/AtomHop/atomhop-cli/blob/main/docs/workspace.md#overwrite-and-vpn-routing).
 
