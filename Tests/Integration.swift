@@ -104,7 +104,25 @@ import SwiftUI
   }
 
   @MainActor static func workspace(dir: URL, resources: URL, pictures: Bool) async throws {
-    let m = WorkspaceModel()
+    let suite = "io.atomhop.tests." + UUID().uuidString
+    let prefs = UserDefaults(suiteName: suite)!
+    defer { prefs.removePersistentDomain(forName: suite) }
+    let m = WorkspaceModel(preferences: prefs, resources: resources.deletingLastPathComponent())
+    precondition(m.language == .system)
+    precondition(AppLanguage.system.resolved(["zh-Hans-US"]) == .chinese)
+    precondition(AppLanguage.system.resolved(["zh_Hant_TW"]) == .chinese)
+    precondition(AppLanguage.system.resolved(["fr", "zh"]) == .en)
+    precondition(AppLanguage.en.resolved(["zh"]) == .en)
+    precondition(AppLanguage.chinese.resolved(["en-US"]) == .chinese)
+    m.language = .chinese
+    precondition(m.copybook.chinese.count >= 180 && m.t("Configuration") != "Configuration")
+    precondition(m.localizedIssue("Invalid overwrite at line 17").contains("17"))
+    precondition(m.t("Lines %@ match all traffic and will be ignored. Your default route stays unchanged.", "4, 7").contains("4, 7"))
+    precondition(WorkspaceModel(preferences: prefs).language == .chinese)
+    m.language = .en
+    precondition(m.t("Configuration") == "Configuration")
+    precondition(AppLanguage.saved(prefs) == .en)
+    print("Language selection, system fallback, signed translations and preference persistence passed")
     let path = dir.appendingPathComponent("library")
     // No real provider or Cloudflare enrollment runs in the UI fixture.
     for attempt in 0..<2 {
@@ -126,7 +144,7 @@ import SwiftUI
     let locked = Workspace()
     let initial = try await locked.open(path, resources: resources, updates: false)
     precondition(!initial.authorized && initial.servers == nil)
-    for request in [["op": "start"], ["op": "import"], ["op": "authorize"]] {
+    for request in [["op": "overwrite"], ["op": "checkOverwrite"], ["op": "start"], ["op": "import"], ["op": "authorize"]] {
       do {
         _ = try await locked.call(request)
         fatalError("Unapproved operation succeeded")
@@ -151,6 +169,24 @@ import SwiftUI
     m.load(state: path, resources: resources, discover: false)
     try await until("workspace open") { !m.busy }
     guard m.ready, m.coverage == .balanced else { throw CoreError(m.message ?? "workspace") }
+    precondition(m.ruleCount == 0 && m.overwrite.isEmpty)
+    let rules = "rules:\n  - DOMAIN-SUFFIX,example.org,DIRECT\n  - DOMAIN,docs.example.net,PROXY\n  - MATCH,REJECT\n  - IP-CIDR6,::/0,PROXY"
+    let ignored = try await m.submitOverwrite(rules, confirmed: false)
+    precondition(ignored == [4, 5] && m.overwrite.isEmpty)
+    _ = try await m.submitOverwrite(rules, confirmed: true)
+    precondition(m.overwrite == rules && m.ruleCount == 2)
+    let url = path.appendingPathComponent("overwrite.json")
+    let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
+    precondition((attrs[.posixPermissions] as? NSNumber)?.intValue == 0o600)
+    let original = try Data(contentsOf: url)
+    do {
+      _ = try await m.submitOverwrite("rules:\n  - DOMAIN,hidden.example.org,UNKNOWN", confirmed: true)
+      fatalError("Accepted malformed rules")
+    } catch let e as CoreError {
+      precondition(e.message == "Invalid overwrite at line 2")
+    }
+    let unchanged = try Data(contentsOf: url)
+    precondition(original == unchanged && m.overwrite == rules && m.ruleCount == 2)
     if pictures { try await render(Root(m: m), "Welcome") }
     let names = [
       "Tokyo 01", "Singapore", "Los Angeles", "Frankfurt", "London", "Osaka", "Seoul", "Toronto",
@@ -196,6 +232,11 @@ import SwiftUI
     m.send(["op": "import", "group": "Pacific"], data: bytes)
     try await until("merge") { !m.busy }
     precondition(m.coverage == .extended && m.servers.count == 12)
+    precondition(m.overwrite == rules && m.ruleCount == 2)
+    let membership = m.groups
+    m.language = .chinese
+    precondition(m.groups == membership && m.coverage == .extended && m.title("system") != "System Route")
+    m.language = .en
     m.notice = nil
     let memberships = m.groups
     m.readings = [
@@ -240,6 +281,16 @@ import SwiftUI
       try await render(Root(m: m), "System-Dark", dark: true)
       m.page = "settings"
       try await render(Root(m: m), "Configuration-Latency", dark: true)
+      m.language = .chinese
+      precondition(m.running && m.groups == membership && m.ruleCount == 2)
+      try await render(Root(m: m), "Configuration-Chinese", width: 930, height: 620)
+      try await render(
+        WorkspaceSheet(m: m, kind: .overwrite)
+          .frame(width: 560, height: 445).background(Color(nsColor: .windowBackgroundColor)),
+        "Overwrite-Chinese", dark: true, width: 560, height: 445)
+      m.page = "system"
+      try await render(Root(m: m), "System-Chinese", dark: true)
+      m.language = .en
       m.page = "codex"
       try await render(Root(m: m), "Agent")
       m.page = "editor"
@@ -261,6 +312,12 @@ import SwiftUI
     precondition(read.level == .extended && read.groups == m.groups && read.servers?.count == 11)
     let again = try await fresh.call(["op": "import", "group": "Pacific"], data: bytes)
     precondition(again.report?.deleted == 1 && again.servers?.count == 11)
+    precondition(read.overwrite == rules && read.ruleCount == 2)
+    let status = try await fresh.call(["op":"status"])
+    precondition(status.overwrite == nil)
+    let empty = try await fresh.call(["op":"overwrite"])
+    precondition(empty.overwrite == "" && empty.ruleCount == 0)
+    print("Overwrite validation, ignored lines, private save, import isolation, restart and reset passed")
     try await fresh.close()
     print("Workspace import, sharing, empty route, undo, coverage, removal and reopen passed")
   }

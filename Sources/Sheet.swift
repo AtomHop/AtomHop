@@ -62,44 +62,46 @@ struct WorkspaceSheet: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 17) {
       switch kind {
+      case .overwrite:
+        OverwriteEditor(m: m, initial: m.overwrite)
       case .importYAML:
-        Text("Import YAML").font(.title2.bold())
-        Picker("Source", selection: $remote) {
-          Text("Local File").tag(false)
+        Text(m.t("Import YAML")).font(.title2.bold())
+        Picker(m.t("Source"), selection: $remote) {
+          Text(m.t("Local File")).tag(false)
           Text("URL").tag(true)
         }.pickerStyle(.segmented).labelsHidden()
         if remote {
-          SecureField("HTTP or HTTPS URL", text: $url)
+          SecureField(m.t("HTTP or HTTPS URL"), text: $url)
           if insecure {
             Label(
-              "HTTP is unencrypted. Anyone on the network may read or change this file.",
+              m.t("HTTP is unencrypted. Anyone on the network may read or change this file."),
               systemImage: "exclamationmark.triangle"
             ).foregroundStyle(.orange)
           }
         } else {
           HStack {
-            Button("Choose File…") { pick() }
-            Text(file?.lastPathComponent ?? "No file selected").lineLimit(1)
+            Button(m.t("Choose File…")) { pick() }
+            Text(file?.lastPathComponent ?? m.t("No file selected")).lineLimit(1)
           }
         }
-        LabeledContent("Group name") {
-          TextField(source.isEmpty ? "File name or host" : source, text: $group)
+        LabeledContent(m.t("Group name")) {
+          TextField(source.isEmpty ? m.t("File name or host") : source, text: $group)
         }
-        Toggle("Restore previously removed servers", isOn: $restore)
+        Toggle(m.t("Restore previously removed servers"), isOn: $restore)
         Text(
-          "New servers appear in Other Servers. Existing routes and imported servers stay unchanged."
+          m.t("New servers appear in Other Servers. Existing routes and imported servers stay unchanged.")
         ).foregroundStyle(.secondary)
-        if let error { Text(error).foregroundStyle(.red) }
+        if let error { Text(m.t(error)).foregroundStyle(.red) }
         HStack {
           cancel
           Spacer()
-          Button(remote && insecure ? "Import over HTTP" : "Import") { submit() }.disabled(
+          Button(m.t(remote && insecure ? "Import over HTTP" : "Import")) { submit() }.disabled(
             !valid || m.busy
           ).keyboardShortcut(.defaultAction)
         }
       case .empty:
-        Text("Choose a server for each route").font(.title2.bold())
-        Text("Routing is off. Open each empty route to add an enabled server.")
+        Text(m.t("Choose a server for each route")).font(.title2.bold())
+        Text(m.t("Routing is off. Open each empty route to add an enabled server."))
         ForEach(m.empty, id: \.self) { id in
           Button {
             m.sheet = nil
@@ -110,14 +112,14 @@ struct WorkspaceSheet: View {
         }
         cancel
       case .host:
-        Text("Route all of VS Code?").font(.title2.bold())
+        Text(m.t("Route all of VS Code?")).font(.title2.bold())
         Text(
-          "Installed extensions may use separate helpers. This choice includes the whole editor and its bundled processes. Independent tools keep their own routes."
+          m.t("Installed extensions may use separate helpers. This choice includes the whole editor and its bundled processes. Independent tools keep their own routes.")
         )
         HStack {
           cancel
           Spacer()
-          Button("Use entire app") {
+          Button(m.t("Use entire app")) {
             m.sheet = nil
             if let (group, id) = m.proposedHost { m.set(group, [id]) }
             m.proposedHost = nil
@@ -125,7 +127,7 @@ struct WorkspaceSheet: View {
         }
 
       }
-    }.padding(26).frame(width: 452).fixedSize(horizontal: false, vertical: true)
+    }.padding(26).frame(width: kind == .overwrite ? 560 : 452).fixedSize(horizontal: false, vertical: true)
   }
-  var cancel: some View { Button("Cancel") { m.sheet = nil }.keyboardShortcut(.cancelAction) }
+  var cancel: some View { Button(m.t("Cancel")) { m.sheet = nil }.keyboardShortcut(.cancelAction) }
 }

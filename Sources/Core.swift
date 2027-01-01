@@ -77,7 +77,13 @@ struct CoreError: LocalizedError {
   // Never include the provider transcript, original URL or payload in errors.
   static func report(_ code: Int32, detail: Data) -> CoreError {
     let s = String(decoding: detail.prefix(4096), as: UTF8.self)
+    if s.hasPrefix("Invalid overwrite at line "), let number = Int(s.dropFirst("Invalid overwrite at line ".count)) {
+      return CoreError("Invalid overwrite at line \(number)")
+    }
     let known: [(String, String)] = [
+      ("Overwrite exceeds", "Keep the overwrite under 128 KiB."),
+      ("Cannot verify Cisco", "Unable to read the Cisco VPN routes. Check the VPN connection and try again."),
+      ("Unsupported Cisco", "Your Cisco VPN policy does not support split routing. Routing remains off."),
       ("download YAML", "Could not download YAML. Check the URL, network and HTTP setting."),
       ("Invalid YAML", "Choose a valid YAML file with a proxies list."),
       ("YAML proxies", "Choose a YAML file with a proxies list."),

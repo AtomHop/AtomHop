@@ -53,6 +53,8 @@ jobs:
             gh release upload "$TAG" "$core" "$core.sha256"
           else
             cat > notes.md <<'NOTES'
+          Add local routing exceptions in Configuration with Overwrite. The original fallback stays in effect. Supported Cisco split-include networks and supplemental DNS suffixes take priority. Choose English, Simplified Chinese or System Default in Configuration.
+
           Build and open AtomHop on Apple Silicon with macOS 14 or later, Homebrew and up-to-date Apple Command Line Tools.
 
           ```sh

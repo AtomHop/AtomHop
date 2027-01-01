@@ -10,6 +10,9 @@ import SwiftUI
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     menu()
+    m.onLanguage = { [weak self] in self?.menu() }
+    NotificationCenter.default.addObserver(self, selector: #selector(localeChanged),
+      name: NSLocale.currentLocaleDidChangeNotification, object: nil)
     let rect = NSRect(x: 0, y: 0, width: 1030, height: 710)
     window = NSWindow(
       contentRect: rect,
@@ -34,30 +37,31 @@ import SwiftUI
       mark = AtomHopStatusIcon(button: b)
       b.action = #selector(show)
       b.target = self
-      b.toolTip = "AtomHop · Stopped"
+      b.toolTip = "AtomHop · " + m.t("Stopped")
       b.setAccessibilityLabel("AtomHop")
     }
     m.onState = { [weak self] lit, text in
       self?.mark?.setRunning(lit)
       self?.status.button?.toolTip = "AtomHop · " + text
     }
-    m.onDecline = { reason in
+    m.onDecline = { [weak self] reason in
+      guard let m = self?.m else { return }
       if let reason {
         let alert = NSAlert()
-        alert.messageText = "Network access was not authorized"
-        alert.informativeText = reason
-        alert.addButton(withTitle: "Quit AtomHop")
+        alert.messageText = m.t("Network access was not authorized")
+        alert.informativeText = m.localizedIssue(reason)
+        alert.addButton(withTitle: m.t("Quit AtomHop"))
         alert.runModal()
       }
       NSApp.terminate(nil)
     }
     m.onQuit = { [weak self] in
       self?.status.button?.isEnabled = false
-      if let message = self?.m.message {
+      if let m = self?.m, let message = m.message {
         let alert = NSAlert()
-        alert.messageText = "Check the proxy before quitting"
-        alert.informativeText = message
-        alert.addButton(withTitle: "OK")
+        alert.messageText = m.t("Check the proxy before quitting")
+        alert.informativeText = m.localizedIssue(message)
+        alert.addButton(withTitle: m.t("OK"))
         alert.runModal()
       }
       NSApp.reply(toApplicationShouldTerminate: true)
@@ -96,6 +100,9 @@ import SwiftUI
     Task { @MainActor in m.quit() }
     return .terminateLater
   }
+  @objc private func localeChanged() {
+    if m.language == .system { m.refreshLanguage() }
+  }
   @objc private func show() { open(m.page) }
   @objc private func settings() { if m.ready { open("settings") } }
   @objc private func toggle() { m.toggle() }
@@ -111,32 +118,32 @@ import SwiftUI
       main.addItem(withTitle: title, action: nil, keyEquivalent: "").submenu = g
       return g
     }
-    let app = group("AtomHop")
-    app.addItem(withTitle: "Configuration…", action: #selector(settings), keyEquivalent: ",")
+    let app = group(m.t("AtomHop"))
+    app.addItem(withTitle: m.t("Configuration…"), action: #selector(settings), keyEquivalent: ",")
       .target =
       self
-    app.addItem(withTitle: "Open AtomHop", action: #selector(show), keyEquivalent: "0").target =
+    app.addItem(withTitle: m.t("Open AtomHop"), action: #selector(show), keyEquivalent: "0").target =
       self
     app.addItem(.separator())
     app.addItem(
-      withTitle: "Hide AtomHop", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+      withTitle: m.t("Hide AtomHop"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
     app.addItem(
-      withTitle: "Quit AtomHop", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-    let file = group("File")
-    file.addItem(withTitle: "Import YAML…", action: #selector(importFile), keyEquivalent: "o")
+      withTitle: m.t("Quit AtomHop"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    let file = group(m.t("File"))
+    file.addItem(withTitle: m.t("Import YAML…"), action: #selector(importFile), keyEquivalent: "o")
       .target =
       self
-    file.addItem(withTitle: "Start or Stop Proxy", action: #selector(toggle), keyEquivalent: "k")
+    file.addItem(withTitle: m.t("Start or Stop Proxy"), action: #selector(toggle), keyEquivalent: "k")
       .target = self
     file.addItem(
-      withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-    let edit = group("Edit")
+      withTitle: m.t("Close Window"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+    let edit = group(m.t("Edit"))
     for (name, key, sel) in [
       ("Undo", "z", "undo:"), ("Cut", "x", "cut:"), ("Copy", "c", "copy:"),
       ("Paste", "v", "paste:"),
       ("Select All", "a", "selectAll:"),
     ] {
-      edit.addItem(withTitle: name, action: Selector(sel), keyEquivalent: key)
+      edit.addItem(withTitle: m.t(name), action: Selector(sel), keyEquivalent: key)
     }
     NSApp.mainMenu = main
   }

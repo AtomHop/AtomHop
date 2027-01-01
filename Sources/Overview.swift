@@ -15,17 +15,17 @@ struct RoutePage: View {
           Text(m.title(m.page)).font(.system(size: 25, weight: .bold)).tracking(-0.6)
           Text(
             agent.map {
-              $0.scope + " · " + (inherits ? "Follows System Route" : "Dedicated servers only")
-            } ?? "For apps without a dedicated route"
+              m.scope($0.scope) + " · " + m.t(inherits ? "Follows System Route" : "Dedicated servers only")
+            } ?? m.t("For apps without a dedicated route")
           )
           .font(.system(size: 13)).foregroundStyle(p.muted).lineLimit(2)
         }
         Spacer()
         if agent != nil && !inherits {
-          Button("Use System Route") { m.set(m.page, nil) }.disabled(m.busy)
+          Button(m.t("Use System Route")) { m.set(m.page, nil) }.disabled(m.busy)
         }
         if m.servers.isEmpty {
-          Button("Import YAML…") { m.sheet = .importYAML }.buttonStyle(.borderedProminent).disabled(
+          Button(m.t("Import YAML…")) { m.sheet = .importYAML }.buttonStyle(.borderedProminent).disabled(
             !m.ready || m.busy)
         }
       }
@@ -33,8 +33,8 @@ struct RoutePage: View {
       if let move = m.lastMove, move.group == m.page {
         HStack {
           Image(systemName: "checkmark.circle").foregroundStyle(p.teal)
-          Text("Route updated").foregroundStyle(p.muted)
-          Button("Undo") { m.undo() }.buttonStyle(.link).keyboardShortcut("z", modifiers: .command)
+          Text(m.t("Route updated")).foregroundStyle(p.muted)
+          Button(m.t("Undo")) { m.undo() }.buttonStyle(.link).keyboardShortcut("z", modifiers: .command)
           Spacer()
           Button {
             m.lastMove = nil
@@ -66,7 +66,7 @@ struct Connection: View {
       !m.running
       ? "Stopped" : route?.online == false ? "Offline" : pending ? "Checking…" : "No route"
     let rate = m.rates[m.effective]
-    let ingress = route?.ingress == "warp" ? "WARP" : "Standard"
+    let ingress = route?.ingress == "warp" ? "WARP" : m.t("Standard")
     return HStack(spacing: 15) {
       ZStack {
         RoundedRectangle(cornerRadius: 12).fill(p.selected.opacity(0.72))
@@ -74,10 +74,10 @@ struct Connection: View {
           .font(.system(size: 23)).foregroundStyle(p.teal)
       }.frame(width: 46, height: 46)
       VStack(alignment: .leading, spacing: 5) {
-        Text(m.follows(m.page) ? "Via System Route" : "Current server").font(
+        Text(m.t(m.follows(m.page) ? "Via System Route" : "Current server")).font(
           .system(size: 12, weight: .medium)
         ).foregroundStyle(p.muted)
-        Text(verified ? (m.active?.name ?? "—") : status).font(.system(size: 19, weight: .semibold))
+        Text(verified ? (m.active?.name ?? "—") : m.t(status)).font(.system(size: 19, weight: .semibold))
           .tracking(-0.4).lineLimit(1)
         if let server = m.active, verified {
           Text(server.source + "  ·  " + server.label + "  ·  " + ingress)
@@ -94,7 +94,7 @@ struct Connection: View {
     VStack(alignment: .leading, spacing: 7) {
       HStack(spacing: 4) {
         Image(systemName: icon).foregroundStyle(color)
-        Text(desc).foregroundStyle(Paint(scheme).muted)
+        Text(m.t(desc)).foregroundStyle(Paint(scheme).muted)
       }.font(.system(size: 12, weight: .medium))
       Text(text).font(.system(size: 15, weight: .semibold)).monospacedDigit().lineLimit(1)
         .minimumScaleFactor(0.82)
@@ -122,7 +122,7 @@ struct Tray: View {
           ? "Import YAML to add servers." : "All servers are enabled. Drag one here to remove it.")
     VStack(alignment: .leading, spacing: 9) {
       HStack(spacing: 8) {
-        Text(title).font(.system(size: 16, weight: .semibold))
+        Text(m.t(title)).font(.system(size: 16, weight: .semibold))
         Text("\(servers.count)").font(.system(size: 12, weight: .semibold)).foregroundStyle(p.muted)
           .padding(.horizontal, 7).padding(.vertical, 2).background(p.inner, in: Capsule())
         Spacer()
@@ -131,7 +131,7 @@ struct Tray: View {
       }.frame(height: 28)
       ZStack {
         if list.isEmpty {
-          Text(empty).font(.system(size: 13)).foregroundStyle(p.muted)
+          Text(m.t(empty)).font(.system(size: 13)).foregroundStyle(p.muted)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(
               RoundedRectangle(cornerRadius: 12).strokeBorder(

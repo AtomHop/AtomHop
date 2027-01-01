@@ -18,6 +18,8 @@ test "$(cat "$core/VERSION")" = "$release"
 test -f "$core/AtomHop.h" && test -f "$core/libatomhop_core.a"
 install -m 644 Resources/Info.plist "$app/Contents/"
 install -m 644 Resources/AppIcon.icns LICENSE "$resources/"
+plutil -lint Resources/zh-Hans.lproj/Localizable.strings
+cp -R Resources/zh-Hans.lproj "$resources/"
 cp -R Resources/Coverage "$resources/Coverage"
 printf '%s  %s\n' acc5c06c8a06ebe8d7ef99d3472bc0dbc2e15e7651c7a1191de81af668e457d2 "$core/ProxyBridge.pkg" | shasum -a 256 -c -
 install -m 644 "$core/ProxyBridge.pkg" Resources/ProxyBridge-LICENSE "$resources/"

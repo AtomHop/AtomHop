@@ -62,6 +62,9 @@ struct Response: Decodable {
   let warp: Bool?
   let report: ImportReport?
   let warning: String?
+  let overwrite: String?
+  let ignored: [Int]?
+  let ruleCount: Int?
 }
 
 actor Workspace {
@@ -94,7 +97,7 @@ enum ServerOrder: String, CaseIterable, Identifiable {
 }
 
 enum Dialog: String, Identifiable {
-  case importYAML, empty, host
+  case importYAML, empty, host, overwrite
   var id: String { rawValue }
 }
 struct Move {
@@ -112,6 +115,30 @@ struct Rates {
   }
 }
 @MainActor final class WorkspaceModel: ObservableObject {
+  let copybook: Copybook
+  private let preferences: UserDefaults
+  var onLanguage: (() -> Void)?
+  @Published private(set) var resolvedLanguage: AppLanguage
+  @Published var language: AppLanguage {
+    didSet {
+      preferences.set(language.rawValue, forKey: AppLanguage.key)
+      refreshLanguage()
+    }
+  }
+  func refreshLanguage() {
+    resolvedLanguage = language.resolved()
+    onLanguage?()
+    onState?(running, t(running ? "Running" : "Stopped"))
+  }
+  init(preferences: UserDefaults = .standard, resources: URL? = Bundle.main.resourceURL) {
+    self.preferences = preferences
+    copybook = Copybook(resources)
+    let saved = AppLanguage.saved(preferences)
+    language = saved
+    resolvedLanguage = saved.resolved()
+  }
+  @Published private(set) var overwrite = ""
+  @Published private(set) var ruleCount = 0
   @Published var page = "system"
   @Published var sheet: Dialog?
   @Published var servers: [Server] = []
@@ -129,7 +156,12 @@ struct Rates {
   var onDecline: ((String?) -> Void)?
   private var scanInstalled = true
   @Published var message: String?
-  @Published var notice: String?
+  @Published var notice: ImportReport?
+  var importSummary: String {
+    guard let r = notice else { return "" }
+    return t("%d added · %d duplicates · %d changed · %d previously removed · %d unsupported",
+      r.added, r.duplicate, r.changed, r.deleted, r.skipped)
+  }
   @Published var lastMove: Move?
   @Published var removing: Server?
   var proposedHost: (String, String)?
@@ -210,7 +242,7 @@ struct Rates {
       }
   }
   func title(_ id: String) -> String {
-    id == "system" ? "System Route" : agents.first { $0.id == id }?.title ?? id
+    id == "system" ? t("System Route") : agents.first { $0.id == id }?.title ?? id
   }
   func assigned(_ server: Server) -> [String] {
     groups.filter { $0.value.contains(server.id) }.keys.map(title).sorted()
@@ -284,11 +316,13 @@ struct Rates {
     }
   }
   func apply(_ r: Response, at now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+    if let yaml = r.overwrite { overwrite = yaml }
+    if let count = r.ruleCount { ruleCount = count }
     if let s = r.servers { servers = s }
     if let g = r.groups { groups = g }
     if let l = r.level { coverage = l }
     if let reason = r.warning { message = reason }
-    if let report = r.report { notice = report.summary }
+    if let report = r.report { notice = report }
     if let last = previous, now - last > 0.2, now - last < 4 {
       var samples = [String: Rates]()
       for (id, v) in r.routes {
@@ -306,7 +340,7 @@ struct Rates {
     running = r.running
     routes = r.routes
     readings = r.readings ?? [:]
-    onState?(running, running ? "Running" : "Stopped")
+    onState?(running, t(running ? "Running" : "Stopped"))
     if !running {
       timer?.invalidate()
       timer = nil
@@ -352,6 +386,22 @@ struct Rates {
       }
     }
   }
+  func submitOverwrite(_ text: String, confirmed: Bool) async throws -> [Int] {
+    guard ready, !busy, !closing else { throw CoreError("The workspace is unavailable.") }
+    busy = true
+    defer { busy = false }
+    let data = Data(text.utf8)
+    guard data.count <= 128 * 1024 else { throw CoreError("Keep the overwrite under 128 KiB.") }
+    let checked = try await core.call(["op": "checkOverwrite"], data: data)
+    let ignored = checked.ignored ?? []
+    if !confirmed && !ignored.isEmpty { return ignored }
+    guard !closing else { throw CoreError("The workspace is unavailable.") }
+    let response = try await core.call(["op": "overwrite"], data: data)
+    message = nil
+    apply(response)
+    return []
+  }
+
   func move(_ id: String, group: String, enabled: Bool) {
     guard servers.contains(where: { $0.id == id }),
       group == "system" || owners.contains(where: { $0.id == group })

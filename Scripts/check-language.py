@@ -13,6 +13,9 @@ paths = subprocess.check_output(["git", "ls-files", "-z"]).decode().split("\0")
 for name in filter(None, paths):
     if untranslated.search(name):
         failures.append(name)
+    # Only the signed translation table may contain Chinese copy.
+    if name == "Resources/zh-Hans.lproj/Localizable.strings":
+        continue
     if Path(name).suffix in {".icns", ".png"}:
         continue
     for number, line in enumerate(Path(name).read_text(encoding="utf-8").splitlines(), 1):

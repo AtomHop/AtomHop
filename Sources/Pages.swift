@@ -6,10 +6,18 @@ struct Configuration: View {
   var p: Paint { Paint(scheme) }
   var body: some View {
     VStack(alignment: .leading, spacing: 19) {
-      Text("Configuration").font(.system(size: 25, weight: .bold)).tracking(-0.6)
+      HStack {
+        Text(m.t("Configuration")).font(.system(size: 25, weight: .bold)).tracking(-0.6)
+        Spacer()
+        Picker(m.t("Language"), selection: $m.language) {
+          Text(m.t("System Default")).tag(AppLanguage.system)
+          Text(m.t("English")).tag(AppLanguage.en)
+          Text(m.copybook.chinese["Chinese"] ?? "Chinese").tag(AppLanguage.chinese)
+        }.fixedSize()
+      }
       CoverageControl(m: m)
       HStack {
-        Text("Servers").font(.system(size: 17, weight: .semibold))
+        Text(m.t("Servers")).font(.system(size: 17, weight: .semibold))
         Text("\(m.servers.count)").foregroundStyle(p.muted)
         Spacer()
         if !m.servers.isEmpty {
@@ -19,13 +27,13 @@ struct Configuration: View {
         Button {
           m.sheet = .importYAML
         } label: {
-          Label("Import YAML", systemImage: "plus")
+          Label(m.t("Import YAML"), systemImage: "plus")
         }
         .buttonStyle(.borderedProminent).controlSize(.large).disabled(!m.ready || m.busy)
       }
-      if let notice = m.notice {
+      if m.notice != nil {
         HStack {
-          Text(notice).font(.callout).foregroundStyle(p.teal)
+          Text(m.importSummary).font(.callout).foregroundStyle(p.teal)
           Spacer()
           Button {
             m.notice = nil
@@ -37,14 +45,14 @@ struct Configuration: View {
       if m.servers.isEmpty {
         VStack(spacing: 10) {
           Image(systemName: "doc.badge.plus").font(.system(size: 28)).foregroundStyle(p.teal)
-          Text("Import servers from a file or URL").font(.headline)
-          Text("Only server definitions are imported. Your route choices stay here.")
+          Text(m.t("Import servers from a file or URL")).font(.headline)
+          Text(m.t("Only server definitions are imported. Your route choices stay here."))
             .foregroundStyle(p.muted)
         }.frame(maxWidth: .infinity, maxHeight: .infinity).plate(p)
       } else {
         let list = m.servers.matching(m.search)
         if list.isEmpty {
-          Text("No matching servers").foregroundStyle(p.muted).frame(
+          Text(m.t("No matching servers")).foregroundStyle(p.muted).frame(
             maxWidth: .infinity, maxHeight: .infinity)
         } else {
           ServerGrid(m: m, servers: list, top: nil)
@@ -70,9 +78,20 @@ struct CoverageControl: View {
     let p = Paint(scheme)
     VStack(alignment: .leading, spacing: 13) {
       HStack {
-        Text("Proxy Coverage").font(.system(size: 16, weight: .semibold))
+        Text(m.t("Proxy Coverage")).font(.system(size: 16, weight: .semibold))
         Spacer()
-        Label("System Route", systemImage: "globe").font(.callout).foregroundStyle(p.muted)
+        Label(m.t("System Route"), systemImage: "globe").font(.callout).foregroundStyle(p.muted)
+        Divider().frame(height: 14).padding(.horizontal, 4)
+        Button {
+          m.sheet = .overwrite
+        } label: {
+          HStack(spacing: 4) {
+            Text(m.t("Overwrite…"))
+            if m.ruleCount > 0 {
+              Text(String(m.ruleCount)).font(.caption.monospacedDigit())
+            }
+          }
+        }.buttonStyle(.link).disabled(m.busy)
       }
       GeometryReader { g in
         let gap = (g.size.width - 88) / 3
@@ -85,7 +104,7 @@ struct CoverageControl: View {
               width: 9, height: 9
             )
             .offset(x: 39.5 + CGFloat(i) * gap, y: 9)
-            Button(levels[i].rawValue.capitalized) { commit(i) }
+            Button(m.t(levels[i].rawValue.capitalized)) { commit(i) }
               .buttonStyle(.plain).font(
                 .system(size: 13, weight: i == selected ? .semibold : .regular)
               )
@@ -109,14 +128,14 @@ struct CoverageControl: View {
               if direction == .right { commit(index + 1) }
             }
             .accessibilityElement()
-            .accessibilityLabel("System Route proxy coverage")
-            .accessibilityValue(levels[selected].rawValue.capitalized)
+            .accessibilityLabel(m.t("System Route proxy coverage"))
+            .accessibilityValue(m.t(levels[selected].rawValue.capitalized))
             .accessibilityAdjustableAction { action in
               commit(index + (action == .increment ? 1 : -1))
             }
         }
       }.frame(height: 56).disabled(m.busy)
-      Text(levels[selected].hint).font(.system(size: 13)).foregroundStyle(p.muted)
+      Text(m.t(levels[selected].hint)).font(.system(size: 13)).foregroundStyle(p.muted)
     }.padding(20).plate(p)
   }
 }

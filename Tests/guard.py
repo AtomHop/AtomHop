@@ -237,6 +237,7 @@ def run(args, root, occupied):
         assert {path.stem for path in previews} == {
             "Access", "Welcome", "System", "System-Dark", "Configuration", "Stopped",
             "Agent", "Import", "Inherited", "Configuration-Latency",
+            "Configuration-Chinese", "Overwrite-Chinese", "System-Chinese",
         }
         for path in previews:
             shutil.copyfile(path, args.snapshots / path.name)

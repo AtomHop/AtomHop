@@ -4,7 +4,7 @@ Pick a pool of servers for your Mac and a separate pool for each agent that need
 
 ![System Route with sample servers](Docs/Overview.png)
 
-**Development preview 0.1.0-alpha.8** for Apple Silicon on macOS 14 or later. The [Homebrew tap](https://github.com/AtomHop/homebrew-tap) tracks published builds. A commit on main does not update the tap.
+**Development preview 0.1.0-alpha.9** for Apple Silicon on macOS 14 or later. The [Homebrew tap](https://github.com/AtomHop/homebrew-tap) tracks published builds. A commit on main does not update the tap.
 
 ## Install the published build
 
@@ -27,6 +27,7 @@ AtomHop checks for existing network clients before activation. Avoid testing on 
 
 ## Set up routes
 
+- **Configuration → Language** follows your first preferred system language by default. Select English or Simplified Chinese to switch immediately. The choice survives relaunch. System Default uses Simplified Chinese for Chinese locales and English for other languages.
 - Open **Configuration** and import a local YAML file or an HTTP or HTTPS URL. Use HTTPS for sensitive data. AtomHop reads inline `proxies` entries and ignores imported listeners, groups and routing policy. The [supported transports](https://github.com/AtomHop/atomhop-cli/blob/main/docs/compatibility.md) include AnyTLS, Trojan, Hysteria 2, VMess and VLESS.
 - An import merges servers into a shared library. The URL is used once. Reordering or renaming a server preserves its identity. Changing its credentials or transport creates a new entry. Removing a server from Configuration removes it from every pool.
 - In **System Route**, drag a server up to include it or down to remove it. The plus and minus buttons do the same. Search and sort by name or latency on every page. Unknown measurements appear last in either direction.
@@ -36,7 +37,7 @@ AtomHop checks for existing network clients before activation. Avoid testing on 
 
 ![Configuration with sample servers sorted by latency](Docs/Configuration.png)
 
-**Proxy Coverage** affects System Route only. The four positions are Minimal, Balanced, Extended and Full. Balanced is the default. At the first three levels unmatched public requests go direct. Full requires a verified proxy for all public traffic. Private, loopback and link-local destinations stay direct. The bundled rules work offline. The engine periodically checks for validated data updates and keeps the last usable version if an update fails.
+**Proxy Coverage** affects System Route only. The four positions are Minimal, Balanced, Extended and Full. Balanced is the default. At the first three levels unmatched public requests go direct. Full requires a verified proxy for other public traffic after local exceptions. Private, loopback and link-local destinations stay direct. The bundled rules work offline. The engine periodically checks for validated data updates and keeps the last usable version if an update fails.
 
 <details>
 <summary>Dark appearance and first launch</summary>
@@ -48,6 +49,21 @@ AtomHop checks for existing network clients before activation. Avoid testing on 
 </details>
 
 Screenshots are rendered by the native integration tests using sample data.
+
+## Overwrite
+
+To add an exception, open **Configuration → Proxy Coverage → Overwrite**. The same local rules apply to System Route and dedicated agents. They stay in place when you import more servers or coverage updates. Leave the editor empty if you only need the normal coverage settings.
+
+```yaml
+rules:
+  - DOMAIN-SUFFIX,office.example.org,DIRECT
+  - IP-CIDR,192.0.2.0/24,DIRECT,no-resolve
+  - DOMAIN,docs.example.net,PROXY
+```
+
+Only the first matching rule applies. `DIRECT` uses the system network. `PROXY` uses the current route's own servers. `REJECT` blocks the request. For IPv6 use `IP-CIDR6`. AtomHop warns about `MATCH` and `/0` rules and skips them so the fallback stays intact. Invalid edits leave the last valid rules active. Saving or clearing affects new connections.
+
+On a supported Cisco Secure Client or AnyConnect split-include VPN, protected networks, supplemental internal DNS suffixes and the VPN endpoint take precedence over custom rules. A direct connection follows macOS routing. It can still use a regular network when the VPN disconnects. If a destination must only be reachable through a VPN, keep that restriction in your VPN policy. See [routing details](https://github.com/AtomHop/atomhop-cli/blob/main/docs/workspace.md#overwrite-and-vpn-routing).
 
 ## Runtime and privacy
 
@@ -72,6 +88,6 @@ bash Scripts/test.sh build/unpacked/AtomHop.app build/core --snapshots build/scr
 
 The build verifies the pinned engine source, package checksum, installer identity and macOS assessment. The [desktop workflow](.github/workflows/macos.yml) restores the Homebrew inputs from their archive before linking and testing the app. It checks the packaged window on a hosted Mac. The local integration harness uses a temporary state directory, offscreen rendering and a watchdog. Repeat `--watch-pid PID` to monitor existing network clients during tests.
 
-The tests exercise refusal and relaunch, disabled actions before consent, imports, route membership, sorting, coverage, cleanup and loopback traffic. They do not install a system extension or register a real device. Complete system approval, actual process and DNS capture, WARP enrollment and recovery checks on an isolated Mac.
+The tests exercise refusal and relaunch, disabled actions before consent, imports, route membership, sorting, coverage, Overwrite validation and persistence, language selection, cleanup and loopback traffic. They do not install a system extension or register a real device. Complete system approval, actual process and DNS capture, WARP enrollment and recovery checks on an isolated Mac.
 
 AtomHop is available under the [MIT license](LICENSE). See the [ProxyBridge license](Resources/ProxyBridge-LICENSE), [coverage data attribution](Resources/Coverage/NOTICE.md) and the dependency notices packaged in `Contents/Resources/Core`.

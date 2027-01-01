@@ -17,16 +17,16 @@ struct SortControl: View {
     let p = Paint(scheme)
     HStack(spacing: 3) {
       Menu {
-        Picker("Sort by", selection: $m.order) {
-          ForEach(ServerOrder.allCases) { order in Text(order.title).tag(order) }
+        Picker(m.t("Sort by"), selection: $m.order) {
+          ForEach(ServerOrder.allCases) { order in Text(m.t(order.title)).tag(order) }
         }
       } label: {
         HStack(spacing: 5) {
           Image(systemName: "line.3.horizontal.decrease")
-          Text(m.order.title)
+          Text(m.t(m.order.title))
           Image(systemName: "chevron.down").font(.system(size: 9, weight: .medium))
         }.padding(.horizontal, 7).frame(height: 27).tapArea()
-      }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Sort servers")
+      }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help(m.t("Sort servers"))
       Divider().frame(height: 14)
       Button {
         m.descending.toggle()
@@ -36,10 +36,10 @@ struct SortControl: View {
         )
         .frame(width: 24, height: 27).tapArea()
       }.buttonStyle(.plain)
-        .accessibilityLabel("Sort direction").accessibilityValue(
-          m.descending ? "Descending" : "Ascending"
+        .accessibilityLabel(m.t("Sort direction")).accessibilityValue(
+          m.t(m.descending ? "Descending" : "Ascending")
         )
-        .help(m.descending ? "Sort ascending" : "Sort descending")
+        .help(m.t(m.descending ? "Sort ascending" : "Sort descending"))
     }.foregroundStyle(p.muted).font(.system(size: 12, weight: .medium)).background(
       p.inner, in: RoundedRectangle(cornerRadius: 8))
   }
@@ -51,13 +51,13 @@ struct ServerSearch: View {
     let p = Paint(scheme)
     HStack(spacing: 6) {
       Image(systemName: "magnifyingglass").foregroundStyle(p.soft)
-      TextField("Search servers", text: $m.search).textFieldStyle(.plain)
+      TextField(m.t("Search servers"), text: $m.search).textFieldStyle(.plain)
       if !m.search.isEmpty {
         Button {
           m.search = ""
         } label: {
           Image(systemName: "xmark.circle.fill")
-        }.buttonStyle(.plain).accessibilityLabel("Clear search")
+        }.buttonStyle(.plain).accessibilityLabel(m.t("Clear search"))
       }
     }.padding(.horizontal, 9).frame(width: 172, height: 27).background(
       p.inner, in: RoundedRectangle(cornerRadius: 8))
@@ -98,7 +98,7 @@ struct ServerCard: View {
   var body: some View {
     let reading = m.reading(s.id, in: group)
     let usage = top == nil ? m.assigned(s) : []
-    let action = top.map { $0 ? "Remove from route" : "Add to route" } ?? "Remove server"
+    let action = m.t(top.map { $0 ? "Remove from route" : "Add to route" } ?? "Remove server")
     let glyph = top.map { $0 ? "minus" : "plus" } ?? "trash"
     let tooltip = s.sources.joined(separator: ", ") + " · " + s.name + " · " + s.label
     HStack(spacing: 7) {
@@ -117,7 +117,7 @@ struct ServerCard: View {
         HStack(spacing: 6) {
           Text(s.label)
           Text("·")
-          Text(reading?.ms.map { "\($0) ms" } ?? (reading == nil ? "—" : "Timeout"))
+          Text(reading?.ms.map { "\($0) ms" } ?? (reading == nil ? "—" : m.t("Timeout")))
             .monospacedDigit()
         }.font(.system(size: 11.5, weight: .medium)).foregroundStyle(active ? p.teal : p.muted)
       }.frame(maxWidth: .infinity, alignment: .leading)

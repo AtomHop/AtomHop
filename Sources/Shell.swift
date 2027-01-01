@@ -23,9 +23,9 @@ struct Dashboard: View {
         if let message = m.message {
           HStack {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-            Text(message).fixedSize(horizontal: false, vertical: true)
+            Text(m.localizedIssue(message)).fixedSize(horizontal: false, vertical: true)
             Spacer()
-            Button("Dismiss") { m.message = nil }
+            Button(m.t("Dismiss")) { m.message = nil }
           }.padding(12).background(.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
             .padding(.horizontal, 26).padding(.top, 28)
         }
@@ -35,19 +35,19 @@ struct Dashboard: View {
     .foregroundStyle(p.title).tint(p.teal).ignoresSafeArea()
     .sheet(item: $m.sheet) { kind in WorkspaceSheet(m: m, kind: kind) }
     .alert(
-      "Remove this server?",
+      m.t("Remove this server?"),
       isPresented: Binding(get: { m.removing != nil }, set: { if !$0 { m.removing = nil } }),
       presenting: m.removing
     ) { s in
-      Button("Cancel", role: .cancel) {}
-      Button("Remove", role: .destructive) { m.send(["op": "remove", "id": s.id]) }
+      Button(m.t("Cancel"), role: .cancel) {}
+      Button(m.t("Remove"), role: .destructive) { m.send(["op": "remove", "id": s.id]) }
     } message: { s in
       let used = m.assigned(s)
       let impact =
         used.isEmpty
-        ? "No routes use this server."
-        : "This will remove it from \(used.joined(separator:", ")). Empty routes will block proxy requests."
-      Text("\(s.source) · \(s.name)\n\(impact)\nThe original YAML will stay unchanged.")
+        ? m.t("No routes use this server.")
+        : m.t("This will remove it from %@. Empty routes will block proxy requests.", used.joined(separator: ", "))
+      Text("\(s.source) · \(s.name)\n\(impact)\n" + m.t("The original YAML will stay unchanged."))
     }
   }
 }
@@ -80,18 +80,18 @@ struct Sidebar: View {
           Text("AtomHop").font(.system(size: 22, weight: .bold)).tracking(-0.85)
         }.frame(maxWidth: .infinity).padding(.vertical, 12).tapArea()
       }.buttonStyle(.plain).disabled(!m.ready || m.busy).onHover { hover = $0 }
-        .accessibilityLabel("AtomHop routing").accessibilityValue(m.running ? "On" : "Off")
-        .help(m.running ? "Stop routing  ⌘K" : "Start routing  ⌘K")
+        .accessibilityLabel(m.t("AtomHop routing")).accessibilityValue(m.t(m.running ? "On" : "Off"))
+        .help(m.t(m.running ? "Stop routing  ⌘K" : "Start routing  ⌘K"))
         .padding(.top, 34).padding(.bottom, 16)
       row("system", "System Route", "globe")
       ThinLine().padding(.vertical, 17).padding(.horizontal, 9)
-      Text("Agents").font(.system(size: 12, weight: .semibold)).foregroundStyle(p.muted)
+      Text(m.t("Agents")).font(.system(size: 12, weight: .semibold)).foregroundStyle(p.muted)
         .padding(.horizontal, 12).padding(.bottom, 7)
       ScrollView {
         VStack(alignment: .leading, spacing: 3) {
           ForEach(m.owners) { owner in row(owner.id, owner.title, owner.icon) }
           if m.owners.isEmpty && m.ready {
-            Text("No supported agents found").font(.callout).foregroundStyle(p.soft).padding(12)
+            Text(m.t("No supported agents found")).font(.callout).foregroundStyle(p.soft).padding(12)
           }
         }
       }
@@ -119,9 +119,9 @@ struct Sidebar: View {
       HStack(spacing: 10) {
         Image(systemName: icon).font(.system(size: 16, weight: .medium)).frame(width: 21)
         VStack(alignment: .leading, spacing: 2) {
-          Text(text).font(.system(size: 13.5, weight: selected ? .semibold : .medium)).lineLimit(1)
+          Text(m.t(text)).font(.system(size: 13.5, weight: selected ? .semibold : .medium)).lineLimit(1)
           if id != "settings" && (inherits || warning || waiting) {
-            Text(state).font(.system(size: 11)).foregroundStyle(p.muted)
+            Text(m.t(state)).font(.system(size: 11)).foregroundStyle(p.muted)
           }
         }
         Spacer(minLength: 1)
@@ -138,6 +138,6 @@ struct Sidebar: View {
         .padding(.horizontal, 11).frame(minHeight: 44)
         .background(selected ? p.selected : Color.clear, in: RoundedRectangle(cornerRadius: 10))
         .tapArea()
-    }.buttonStyle(.plain).accessibilityValue(id == "settings" ? "" : state)
+    }.buttonStyle(.plain).accessibilityValue(id == "settings" ? "" : m.t(state))
   }
 }
