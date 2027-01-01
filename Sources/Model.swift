@@ -227,8 +227,7 @@ struct Rates {
       providerReady = false
       return
     }
-    providerReady =
-      version.hasPrefix("4.") && version.compare("4.3", options: .numeric) != .orderedAscending
+    providerReady = ah_provider_supported(version)
     if providerReady && waitingForInstaller && !busy && !closing { authorize() }
   }
   func load(state: URL = Core.bundled.state, resources: URL? = nil, discover: Bool = true) {

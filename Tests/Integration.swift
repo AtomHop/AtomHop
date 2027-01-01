@@ -281,6 +281,11 @@ import SwiftUI
     precondition(metadata?["AtomHopRelease"] as? String == Core.version)
     precondition(
       !FileManager.default.fileExists(atPath: bundle.appendingPathComponent("Helpers").path))
+    for version in ["4.1.3", "4.3.0", "4.10.1"] { precondition(ah_provider_supported(version)) }
+    for version in ["4.1.2", "4.1.3-beta", "4.2.0", "5.0", ""] {
+      precondition(!ah_provider_supported(version))
+    }
+    print("Installed provider compatibility matches the shared engine")
     try Provider.validate(bundle.appendingPathComponent("Resources/ProxyBridge.pkg"))
     let wrong = dir.appendingPathComponent("wrong.pkg")
     try Data("not an installer".utf8).write(to: wrong)

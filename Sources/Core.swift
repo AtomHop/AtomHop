@@ -98,15 +98,15 @@ struct CoreError: LocalizedError {
       ),
       (
         "install the official",
-        "App routing requires ProxyBridge. Open Settings for installation instructions."
+        "Reopen AtomHop to install the included network component."
       ),
       (
         "unexpected ProxyBridge signature",
         "ProxyBridge failed signature verification. Check the official installer."
       ),
       (
-        "4.3 or newer",
-        "Install the official ProxyBridge CLI, version 4.3 or later in the 4.x series."
+        "Use ProxyBridge 4.1.3",
+        "This version of ProxyBridge is incompatible. Reopen AtomHop to check the installation."
       ),
       ("mixed listener", "This port is already in use. Choose another port in Settings."),
       ("protected application", "This app manages system or network access and cannot be routed."),

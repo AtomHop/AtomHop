@@ -4,7 +4,7 @@ Pick a pool of servers for your Mac and a separate pool for each agent that need
 
 ![System Route with sample servers](Docs/Overview.png)
 
-**Development preview 0.1.0-alpha.7** for Apple Silicon on macOS 14 or later. The [Homebrew tap](https://github.com/AtomHop/homebrew-tap) tracks published builds. A commit on main does not update the tap.
+**Development preview 0.1.0-alpha.8** for Apple Silicon on macOS 14 or later. The [Homebrew tap](https://github.com/AtomHop/homebrew-tap) tracks published builds. A commit on main does not update the tap.
 
 ## Install the published build
 
@@ -19,7 +19,7 @@ The formula verifies the Swift source and the precompiled Rust library. It compi
 ## First launch on this branch
 
 1. Read the network access prompt and the [Cloudflare Application Terms](https://www.cloudflare.com/application/terms/). Declining quits AtomHop. Reopening it asks again.
-2. If ProxyBridge is missing, accepting opens the original signed **ProxyBridge 4.3.0** installer included in the app. Complete the installation and return to AtomHop. An existing compatible installation skips this step. Keep the ProxyBridge graphical interface closed.
+2. If ProxyBridge is missing, accepting opens the original signed **ProxyBridge 4.3.0** installer included in the app. Complete the installation and return to AtomHop. AtomHop reuses an existing signed 4.1.3 installation or a 4.x installation from 4.3 onward, without replacing it. Keep the ProxyBridge graphical interface closed.
 3. Approve the network extension and network configuration when macOS asks. The [official macOS guide](https://proxybridge.interceptsuite.com/docs/installation-macos/) explains the system prompts and administrator rights. AtomHop waits up to two minutes for confirmation. The check requests DNS access, uses a single direct rule for AtomHop and closes immediately after confirmation. A failed check keeps the workspace locked.
 4. The main switch starts off. WARP registration is deferred until you start routing. If WARP is unavailable, a regular connection to an eligible server can still work. The chosen server remains the exit.
 
@@ -53,7 +53,7 @@ Screenshots are rendered by the native integration tests using sample data.
 
 Swift calls the shared [Rust engine](https://github.com/AtomHop/atomhop-cli/blob/main/docs/workspace.md) in process. During authorization and routing, a second invocation of the app executable supervises the [official ProxyBridge CLI](https://proxybridge.interceptsuite.com/docs/macos-cli/). macOS manages its system extension. The provider is installed separately in `/Applications/ProxyBridge.app`. Its original installer is bundled unchanged. It is never run at build time.
 
-A verified route means a new HTTPS request succeeded through that route's local listener. Application attribution depends on the process that owns the connection. A DNS cache, encrypted DNS or a connection made directly to an IP can prevent domain matching. Validate the application and DNS paths you depend on before relying on them.
+A verified route means a new HTTPS request succeeded through that route's local listener. Application attribution depends on the process that owns the connection. For public HTTPS connections on TCP port 443, AtomHop can use the visible TLS server name when the provider sends only an IP address. TLS remains end to end. A missing or encrypted server name can still limit domain matching. Validate the application and DNS paths you depend on before relying on them.
 
 The private directory `~/Library/Application Support/AtomHop/State` can contain server credentials and the WARP identity. Protect it and any backups. Quit AtomHop before running `brew uninstall --formula atomhop/tap/atomhop`. Removal keeps this directory and the separately installed provider.
 
