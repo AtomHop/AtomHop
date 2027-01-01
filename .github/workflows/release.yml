@@ -14,7 +14,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TAG: ${{ github.ref_name }}
     steps:
-      - name: Publish matching successful builds of the main commit
+      - name: Validate the tested build and publish a source preview
         shell: bash
         run: |
           set -euo pipefail
@@ -31,6 +31,14 @@ jobs:
               sha256sum "$file" | cmp - "$file.sha256")
           }
           verify_artifact macos.yml atomhop-desktop-arm64 "AtomHop-$TAG-macos-arm64.zip"
+          cat > notes.md <<'NOTES'
+          Build and open AtomHop on Apple Silicon with macOS 14 or later, Homebrew and up-to-date Apple Command Line Tools.
+
+          ```sh
+          brew install atomhop/tap/atomhop-desktop && atomhop-desktop
+          ```
+
+          The [Homebrew formula](https://github.com/AtomHop/homebrew-tap) builds its pinned preview locally. Run `atomhop-desktop` to open it again. Explicit proxying and WARP use the linked Rust engine. Only routing selected apps requires the official ProxyBridge component and macOS approval.
+          NOTES
           gh release create "$TAG" --verify-tag --prerelease --title "AtomHop Desktop $TAG" \
-            --notes "Apple Silicon preview for macOS 14+. One native application executable with the shared Rust engine linked in. Explicit proxying and WARP need no CLI process. Selected apps use the separately installed official ProxyBridge CLI. macOS approval is required. The AtomHop desktop build is ad-hoc signed and has no Apple notarization." \
-            "artifacts/AtomHop-$TAG-macos-arm64.zip" "artifacts/AtomHop-$TAG-macos-arm64.zip.sha256"
+            --notes-file notes.md

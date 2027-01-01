@@ -19,15 +19,15 @@ The screenshots use sample data from integration tests. The installed app displa
 
 ## Install
 
-The [Homebrew tap](https://github.com/AtomHop/homebrew-tap) installs one prebuilt `AtomHop.app` for Apple Silicon. Quit an older preview first.
+On an Apple Silicon Mac with [Homebrew](https://brew.sh/) on your shell path and up-to-date Apple Command Line Tools, paste this line in Terminal. It builds AtomHop on your Mac and opens the main window.
 
 ```sh
-brew install --cask atomhop/tap/atomhop-desktop
+brew install atomhop/tap/atomhop-desktop && atomhop-desktop
 ```
 
-**Preview signing limitation.** The app has an ad hoc signature and lacks Developer ID signing and Apple notarization. It failed our Gatekeeper assessment. Homebrew can install the cask even when macOS blocks the first launch. Keep [macOS protections](https://support.apple.com/en-us/102445) enabled. You can [build from source](#build-and-test) on your Mac.
+The [Homebrew formula](https://github.com/AtomHop/homebrew-tap) verifies both source archives, supplies Rust and builds the Swift app with the engine linked in. Allow several minutes for the first build. You can close Terminal when the window opens. For later launches, run `atomhop-desktop` or keep the app in your Dock.
 
-The cask uses the [GitHub release ZIP](https://github.com/AtomHop/atomhop-desktop/releases/tag/v0.1.0-alpha.6). For a manual download, verify the matching checksum with `shasum -a 256 -c AtomHop-v0.1.0-alpha.6-macos-arm64.zip.sha256`. Run only one copy at a time. All desktop builds use the same private profile.
+Homebrew manages the local build in `$(brew --prefix)/opt/atomhop-desktop/libexec/AtomHop.app`. It has a local ad hoc signature. Keep [macOS protections](https://support.apple.com/en-us/102445) enabled. If you installed an older cask, [remove that copy first](https://github.com/AtomHop/homebrew-tap#upgrade-or-remove). Desktop builds share a private profile.
 
 ## How it runs
 
@@ -64,11 +64,11 @@ Stop the proxy, open **App routing**, then select an app or enter its exact proc
 
 AtomHop stores plaintext node credentials and any device keys in the private directory `~/Library/Application Support/AtomHop/State`. Keep this directory out of shared folders and version control. The engine uses your subscription URL in memory for one download. The limit is 4 MiB and redirects are refused. The provider receives temporary app rules and the local SOCKS address. Other users on the same Mac can reach the unauthenticated loopback port.
 
-Quit AtomHop before running `brew uninstall --cask atomhop/tap/atomhop-desktop`. Removal preserves your private state and the optional, separately installed ProxyBridge component.
+Quit AtomHop before running `brew uninstall --formula atomhop/tap/atomhop-desktop`. Removal preserves your private state and the optional, separately installed ProxyBridge component.
 
 ## Build and test
 
-Use an Apple Silicon Mac with Xcode, Python 3 and Rust 1.90.0. Start in this checkout with fresh `build` and `dist` directories.
+For contributors running integration tests from a checkout, use an Apple Silicon Mac with Xcode, Python 3 and Rust 1.90.0. Start in this checkout with fresh `build` and `dist` directories.
 
 ```sh
 export RUSTUP_TOOLCHAIN=1.90.0
@@ -77,10 +77,9 @@ bash Scripts/fetch-core.sh build
 bash Scripts/build.sh build/core dist
 ditto -xk dist/*.zip build/unpacked
 bash Scripts/test.sh build/unpacked/AtomHop.app build/core --snapshots build/screens
-open build/unpacked/AtomHop.app
 ```
 
-The build verifies the SHA-256 of a pinned engine source archive, uses the locked Rust dependencies with the CLI feature disabled, then links the static library into a single Swift executable. CI publishes verified artifacts from the default branch. Test executables, sample data and third-party system extensions stay outside the app.
+The build verifies the SHA-256 of a pinned engine source archive, uses the locked Rust dependencies with the CLI feature disabled, then links the static library into a single Swift executable. The desktop workflow keeps a temporary test archive. The [Homebrew workflow](https://github.com/AtomHop/homebrew-tap/actions/workflows/test.yml) separately tests the published install command, the visible window, relaunch and removal. Test executables, sample data and third-party system extensions stay outside the app.
 
 The integration test runs under a regular user in a temporary directory with an independent watchdog and a 70-second limit. Repeat `--watch-pid PID` to monitor existing processes and network state. Optional `--vendor-package PATH` assesses a package without opening Installer.
 
