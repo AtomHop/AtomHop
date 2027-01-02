@@ -52,11 +52,11 @@ struct ImportReport: Decodable {
     var id: Int { index }
   }
   let skipReasons: [Skip]?
-  let ignoredSkipVerify: Int?
+  let skipCertVerify: Int?
   enum CodingKeys: String, CodingKey {
     case added, duplicate, changed, deleted, skipped
     case skipReasons = "skip_reasons"
-    case ignoredSkipVerify = "ignored_skip_verify"
+    case skipCertVerify = "skip_cert_verify"
   }
   let added, duplicate, changed, deleted, skipped: Int
   var summary: String {

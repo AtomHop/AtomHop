@@ -2,8 +2,8 @@
 # Pin the source of the shared engine independently of CLI release assets.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-commit=5e7a27db212e6dcfda20902f085853f6d29bd6d73d08e90a172df3abd2d21fb2
-expected=e728303a03264ec2359a87c0a18867984cd1f0b58bd0e4461c20f363fc5e59fe
+commit=51dc1c7671991071c21edc89c59417db599384a16da00c40d2b617f322eb323d
+expected=e31a7d1e84276bfb0cb72f19f8db4c2cc4869d7dfd55927bfd68eb21d2f643ee
 destination=${1:?Supply a new build directory}
 test ! -e "$destination"
 mkdir -p "$destination"

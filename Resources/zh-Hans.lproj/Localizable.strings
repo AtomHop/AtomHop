@@ -196,4 +196,4 @@
 "A server setting is invalid or unsupported." = "有一项服务器设置无效或暂不支持。";
 "Server %d · %@" = "第 %d 条 · %@";
 "No servers imported. The YAML contains unrecognized server settings." = "未导入服务器。YAML 中有无法识别的服务器设置。";
-"Certificate checks stay on for %d servers that requested skipping them. They may fail to connect." = "有 %d 台服务器要求跳过证书验证。AtomHop 仍会验证证书，这些服务器可能无法连接。";
+"Certificate verification is disabled for %d servers with skip-cert-verify enabled." = "有 %d 台服务器开启了 skip-cert-verify，已关闭服务器证书验证。";

@@ -56,8 +56,8 @@ struct Configuration: View {
             Image(systemName: "xmark")
           }.buttonStyle(.plain)
         }
-        if let count = m.notice?.ignoredSkipVerify, count > 0 {
-          Text(m.t("Certificate checks stay on for %d servers that requested skipping them. They may fail to connect.", count))
+        if let count = m.notice?.skipCertVerify, count > 0 {
+          Text(m.t("Certificate verification is disabled for %d servers with skip-cert-verify enabled.", count))
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
       }
