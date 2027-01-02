@@ -54,15 +54,15 @@ struct OverwriteEditor: View {
     let issue = saveError ?? current?.issue
     let ignored = current?.ignored ?? []
     VStack(alignment: .leading, spacing: 14) {
-      Text(m.t("Routing Overrides")).font(.title2.bold())
-      Text(m.t("These rules override System Route and agent settings for matching requests only. Everything else keeps its usual route. Local and protected VPN traffic stays on the system network."))
+      Text(m.t("Advanced Settings")).font(.title2.bold())
+      Text(m.t("Rules override matching routes. Local and protected VPN traffic stays on the system network. Server DNS is automatic. A custom list replaces the defaults for all routes."))
         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       ZStack(alignment: .topLeading) {
         TextEditor(text: $text).focused($editing)
           .autocorrectionDisabled().scrollContentBackground(.hidden)
-          .accessibilityLabel(m.t("Custom YAML rules")).disabled(m.busy)
+          .accessibilityLabel(m.t("Advanced YAML settings")).disabled(m.busy)
         if text.isEmpty {
-          Text(verbatim: "rules:\n  - DOMAIN-SUFFIX,example.org,DIRECT\n  - IP-CIDR,192.0.2.0/24,DIRECT,no-resolve")
+          Text(verbatim: "rules:\n  - DOMAIN-SUFFIX,example.org,DIRECT\ndns:\n  proxy-server-nameserver:\n    - https://dns.google/dns-query")
             .foregroundStyle(.tertiary).padding(.leading, 5).allowsHitTesting(false)
         }
       }.font(.system(.body, design: .monospaced)).padding(10).frame(height: 208)

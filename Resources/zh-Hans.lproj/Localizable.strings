@@ -15,12 +15,11 @@
 "Covers more sites and uses more proxy data." = "覆盖更多网站，代理流量也会增加。";
 "Routes all supported public traffic through the proxy. Highest proxy data use." = "所有支持的公网请求都走代理，流量消耗最高。";
 "Advanced Settings" = "高级配置";
-"Routing Overrides" = "覆盖配置";
-"These rules override System Route and agent settings for matching requests only. Everything else keeps its usual route. Local and protected VPN traffic stays on the system network." = "这些规则会覆盖系统线路和智能体的原有设置，只对匹配的请求生效。其他请求仍按原设置处理，本地和受 VPN 保护的流量继续由系统接管。";
-"Custom YAML rules" = "自定义 YAML 规则";
+"Rules override matching routes. Local and protected VPN traffic stays on the system network. Server DNS is automatic. A custom list replaces the defaults for all routes." = "规则只覆盖匹配的请求，本地和 VPN 保护的流量仍走系统网络。服务器域名默认自动解析，自定义 DNS 将替换所有线路的默认备用列表。";
+"Advanced YAML settings" = "高级 YAML 配置";
 "Leave this blank to remove custom rules. Changes apply to new connections." = "留空并保存可移除自定义规则。更改对新连接生效。";
 "Lines %@ match all traffic and will be ignored. Your default route stays unchanged." = "第 %@ 行会匹配全部流量，保存时将忽略这些行。原来的默认线路保持不变。";
-"Check line %d. Put each rule on its own line under the rules key." = "请检查第 %d 行。在 rules 下每行填写一条支持的规则。";
+"Check line %d. Use one rule or HTTPS resolver per line." = "请检查第 %d 行。每行填写一条规则或一个 HTTPS 解析地址。";
 "Keep the overwrite under 128 KiB." = "覆盖配置不能超过 128 KiB。";
 "Unable to read the Cisco VPN routes. Check the VPN connection and try again." = "无法读取 Cisco VPN 的线路。请检查 VPN 连接后重试。";
 "Your Cisco VPN policy does not support split routing. Routing remains off." = "当前 Cisco VPN 策略不支持分流，代理未开启。";
@@ -184,3 +183,17 @@
 "The installer checksum did not match. The file was left unopened." = "安装包校验失败，文件未打开。";
 "macOS could not verify the installer signature and notarization." = "macOS 无法验证安装包签名和公证。";
 "The signed installer is missing. Reinstall AtomHop." = "缺少签名安装包，请重新安装 AtomHop。";
+
+"Why skipped?" = "查看跳过原因";
+"This entry points to this Mac." = "这条记录指向本机。";
+"An unrecognized server setting was found." = "包含无法识别的服务器设置。";
+"A label or icon must be text." = "标签或图标需要填写文字。";
+"The protocol is missing or unsupported." = "缺少协议或暂不支持该协议。";
+"The sign-in details are missing or invalid." = "登录信息不完整或格式有误。";
+"The server name is missing or invalid." = "服务器名称缺失或格式有误。";
+"Check the server address and port." = "请检查服务器地址和端口。";
+"Check the %@ setting." = "请检查 %@ 设置。";
+"A server setting is invalid or unsupported." = "有一项服务器设置无效或暂不支持。";
+"Server %d · %@" = "第 %d 条 · %@";
+"No servers imported. The YAML contains unrecognized server settings." = "未导入服务器。YAML 中有无法识别的服务器设置。";
+"Certificate checks stay on for %d servers that requested skipping them. They may fail to connect." = "有 %d 台服务器要求跳过证书验证。AtomHop 仍会验证证书，这些服务器可能无法连接。";

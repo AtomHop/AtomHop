@@ -62,6 +62,14 @@ rules:
   - DOMAIN,docs.example.net,PROXY
 ```
 
+DNS for proxy servers works automatically, including when WARP is off. Imports ignore all DNS settings. A failed or slow system lookup may send the server name to Cloudflare or Google over HTTPS. Use `dns.proxy-server-nameserver` in Advanced Settings to replace this list for all routes. Remove the block to restore the defaults. You can save DNS on its own or alongside `rules`.
+
+~~~yaml
+dns:
+  proxy-server-nameserver:
+    - https://dns.google/dns-query
+~~~
+
 Only the first matching rule applies. `DIRECT` uses the system network. `PROXY` uses the current route's own servers. `REJECT` blocks the request. For IPv6 use `IP-CIDR6`. AtomHop warns about `MATCH` and `/0` rules and skips them so the fallback stays intact. The editor checks the draft before enabling Save and points to the first invalid line. Saving checks it again. Invalid edits leave the last valid rules active. Saving or clearing affects new connections.
 
 On a supported Cisco Secure Client or AnyConnect split-include VPN, protected networks, supplemental internal DNS suffixes and the VPN endpoint take precedence over custom rules. A direct connection follows macOS routing. It can still use a regular network when the VPN disconnects. If a destination must only be reachable through a VPN, keep that restriction in your VPN policy. See [routing details](https://github.com/AtomHop/atomhop-cli/blob/main/docs/workspace.md#overwrite-and-vpn-routing).

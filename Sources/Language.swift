@@ -50,7 +50,7 @@ extension WorkspaceModel {
   func localizedIssue(_ text: String) -> String {
     if text.hasPrefix("Invalid overwrite at line "), let line = text.split(separator: " ").last,
        let number = Int(line) {
-      return t("Check line %d. Put each rule on its own line under the rules key.", number)
+      return t("Check line %d. Use one rule or HTTPS resolver per line.", number)
     }
     return t(text)
   }

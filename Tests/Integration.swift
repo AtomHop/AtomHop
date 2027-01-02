@@ -170,7 +170,15 @@ import SwiftUI
     try await until("workspace open") { !m.busy }
     guard m.ready, m.coverage == .balanced else { throw CoreError(m.message ?? "workspace") }
     precondition(m.ruleCount == 0 && m.overwrite.isEmpty)
-    let rules = "rules:\n  - DOMAIN-SUFFIX,example.org,DIRECT\n  - DOMAIN,docs.example.net,PROXY\n  - MATCH,REJECT\n  - IP-CIDR6,::/0,PROXY"
+    let dns = "dns:\n  proxy-server-nameserver:\n    - https://dns.google/dns-query"
+    let dnsReview = await OverwriteReview.check(dns, in: m)
+    precondition(dnsReview.issue == nil && dnsReview.canSave(dns, current: ""))
+    _ = try await m.submitOverwrite(dns, confirmed: true)
+    precondition(m.overwrite == dns && m.ruleCount == 0)
+    _ = try await m.submitOverwrite("", confirmed: true)
+    precondition(m.overwrite.isEmpty && m.ruleCount == 0)
+    print("DNS-only override and automatic reset passed")
+    let rules = "rules:\n  - DOMAIN-SUFFIX,example.org,DIRECT\n  - DOMAIN,docs.example.net,PROXY\n  - MATCH,REJECT\n  - IP-CIDR6,::/0,PROXY\n" + dns
     let invalid = "rules:\n  - DOMAIN,docs.example.org,DIREKT"
     let review = await OverwriteReview.check(rules, in: m)
     precondition(review.issue == nil && review.ignored == [4, 5])
@@ -178,6 +186,7 @@ import SwiftUI
     precondition(!review.canSave(invalid, current: ""))
     precondition(!review.canSave(rules, current: rules))
     for bad in [invalid, "rules:\n  - MATCH,DIREKT", "rules:\n - [bad", "dns: true",
+                dns.replacingOccurrences(of: "https://", with: "http://"),
                 "rules:\n  - IP-CIDR,0.0.0.0/0,TYPO", String(repeating: "#", count: 131073)] {
       let blocked = await OverwriteReview.check(bad, in: m)
       precondition(blocked.issue != nil && !blocked.canSave(bad, current: ""))
@@ -223,6 +232,24 @@ import SwiftUI
     guard m.servers.count == 12, m.empty == ["system"] else {
       throw CoreError(m.message ?? "catalog")
     }
+    let mixed = try JSONSerialization.data(withJSONObject: [
+      "proxies": [rows[0].merging(["icon": "private"]) { _, new in new },
+        rows[1].merging(["unknown-private": "private"]) { _, new in new }],
+    ])
+    m.send(["op": "import", "group": "Pacific"], data: mixed)
+    try await until("partial import") { !m.busy }
+    guard let reason = m.notice?.skipReasons?.first, m.notice?.skipped == 1,
+      m.notice?.duplicate == 1, reason.index == 2, reason.field == "unknown-option"
+    else { throw CoreError("Expected a redacted explanation for the unsupported server") }
+    let english = m.skipDescription(reason)
+    precondition(english.contains("unrecognized") && !english.contains("private"))
+    m.language = .chinese
+    precondition(m.skipDescription(reason).contains("2") && m.skipDescription(reason) != english)
+    m.language = .en
+    let failure = CoreError.report(2, detail: Data("No supported servers (1 unknown-option)".utf8))
+    precondition(failure.message.contains("unrecognized"))
+    print("Localized import diagnostics and redaction passed")
+    m.notice = nil
     let ids = m.servers.map(\.id)
     m.toggle()
     precondition(m.sheet == .empty && !m.running)

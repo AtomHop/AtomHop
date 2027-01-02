@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct Configuration: View {
+  @State private var showSkipped = false
   @ObservedObject var m: WorkspaceModel
   @Environment(\.colorScheme) var scheme
   var p: Paint { Paint(scheme) }
@@ -34,12 +35,30 @@ struct Configuration: View {
       if m.notice != nil {
         HStack {
           Text(m.importSummary).font(.callout).foregroundStyle(p.teal)
+          if let reasons = m.notice?.skipReasons, !reasons.isEmpty {
+            Button(m.t("Why skipped?")) { showSkipped = true }
+              .buttonStyle(.link)
+              .popover(isPresented: $showSkipped) {
+                ScrollView {
+                  LazyVStack(alignment: .leading, spacing: 10) {
+                    ForEach(reasons) { item in
+                      Text(m.skipDescription(item)).fixedSize(horizontal: false, vertical: true)
+                    }
+                  }.padding(16)
+                }
+                .frame(width: 370, height: CGFloat(min(7, reasons.count) * 46 + 32))
+              }
+          }
           Spacer()
           Button {
             m.notice = nil
           } label: {
             Image(systemName: "xmark")
           }.buttonStyle(.plain)
+        }
+        if let count = m.notice?.ignoredSkipVerify, count > 0 {
+          Text(m.t("Certificate checks stay on for %d servers that requested skipping them. They may fail to connect.", count))
+            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
       }
       if m.servers.isEmpty {

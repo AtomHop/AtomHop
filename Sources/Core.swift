@@ -80,6 +80,9 @@ struct CoreError: LocalizedError {
     if s.hasPrefix("Invalid overwrite at line "), let number = Int(s.dropFirst("Invalid overwrite at line ".count)) {
       return CoreError("Invalid overwrite at line \(number)")
     }
+    if s.hasPrefix("No supported servers (") && s.contains(" unknown-option") {
+      return CoreError("No servers imported. The YAML contains unrecognized server settings.")
+    }
     let known: [(String, String)] = [
       ("Overwrite exceeds", "Keep the overwrite under 128 KiB."),
       ("Cannot verify Cisco", "Unable to read the Cisco VPN routes. Check the VPN connection and try again."),

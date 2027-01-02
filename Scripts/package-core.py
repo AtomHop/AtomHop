@@ -31,7 +31,7 @@ def package(core, destination):
         raise ValueError("Missing engine notices")
 
     version = (core / "VERSION").read_text().strip()
-    if not re.fullmatch(r"\d+\.\d+\.\d+-alpha\.\d+", version):
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-alpha\.[0-9]+)?", version):
         raise ValueError("Invalid engine version")
     if hashlib.sha256((core / "ProxyBridge.pkg").read_bytes()).hexdigest() != (
         "acc5c06c8a06ebe8d7ef99d3472bc0dbc2e15e7651c7a1191de81af668e457d2"

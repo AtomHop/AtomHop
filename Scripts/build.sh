@@ -12,7 +12,7 @@ app="$out/AtomHop.app"
 mkdir -p "$app/Contents/"{MacOS,Resources}
 resources="$app/Contents/Resources"
 release=$(/usr/bin/plutil -extract AtomHopRelease raw -o - Resources/Info.plist)
-[[ "$release" =~ ^[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]]
+[[ "$release" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-alpha\.[0-9]+)?$ ]]
 (cd "$core" && shasum -a 256 -c SHA256SUMS >/dev/null)
 test "$(cat "$core/VERSION")" = "$release"
 test -f "$core/AtomHop.h" && test -f "$core/libatomhop_core.a"

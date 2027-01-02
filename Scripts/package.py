@@ -8,7 +8,7 @@ import zipfile
 
 app = Path(sys.argv[1]).resolve()
 version = sys.argv[2]
-assert re.fullmatch(r"\d+\.\d+\.\d+-alpha\.\d+", version)
+assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-alpha\.[0-9]+)?", version)
 output = app.parent / f"AtomHop-v{version}-macos-arm64.zip"
 executables = {"Contents/MacOS/AtomHop"}
 known = set()

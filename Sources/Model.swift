@@ -46,6 +46,18 @@ struct Reading: Decodable {
   let ms: Int?
 }
 struct ImportReport: Decodable {
+  struct Skip: Decodable, Identifiable {
+    let index: Int
+    let field: String
+    var id: Int { index }
+  }
+  let skipReasons: [Skip]?
+  let ignoredSkipVerify: Int?
+  enum CodingKeys: String, CodingKey {
+    case added, duplicate, changed, deleted, skipped
+    case skipReasons = "skip_reasons"
+    case ignoredSkipVerify = "ignored_skip_verify"
+  }
   let added, duplicate, changed, deleted, skipped: Int
   var summary: String {
     "\(added) added · \(duplicate) duplicates · \(changed) changed · \(deleted) previously removed · \(skipped) unsupported"
@@ -161,6 +173,27 @@ struct Rates {
     guard let r = notice else { return "" }
     return t("%d added · %d duplicates · %d changed · %d previously removed · %d unsupported",
       r.added, r.duplicate, r.changed, r.deleted, r.skipped)
+  }
+  func skipDescription(_ item: ImportReport.Skip) -> String {
+    let reason: String
+    switch item.field {
+    case "local-address": reason = t("This entry points to this Mac.")
+    case "unknown-option": reason = t("An unrecognized server setting was found.")
+    case "display-metadata": reason = t("A label or icon must be text.")
+    case "type": reason = t("The protocol is missing or unsupported.")
+    case "credentials": reason = t("The sign-in details are missing or invalid.")
+    case "name": reason = t("The server name is missing or invalid.")
+    case "server", "port": reason = t("Check the server address and port.")
+    default:
+      // Never display an arbitrary key or value from a private YAML document.
+      let known = ["network", "alpn", "udp", "tls", "sni", "ip-version", "tfo", "mptcp",
+        "grpc-opts", "ws-opts", "smux", "dialer-proxy", "packet-encoding", "ports",
+        "hop-interval", "client-fingerprint", "fingerprint", "flow", "cipher", "alterId"]
+      reason = known.contains(item.field)
+        ? t("Check the %@ setting.", item.field)
+        : t("A server setting is invalid or unsupported.")
+    }
+    return t("Server %d · %@", item.index, reason)
   }
   @Published var lastMove: Move?
   @Published var removing: Server?

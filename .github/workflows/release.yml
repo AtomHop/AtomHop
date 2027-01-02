@@ -1,7 +1,7 @@
-name: Publish tested preview
+name: Publish tested release
 on:
   push:
-    tags: ["v*-alpha.*"]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+-alpha.[0-9]+"]
   workflow_dispatch:
     inputs:
       existing_tag:
@@ -20,13 +20,14 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TAG: ${{ inputs.existing_tag || github.ref_name }}
     steps:
-      - name: Verify the preview and the tested main build
+      - name: Verify the release and the tested main build
         run: |
           set -euo pipefail
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]]
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-alpha\.[0-9]+)?$ ]]
           test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             test "$GITHUB_REF" = refs/heads/main
+            [[ "$TAG" == *-alpha.* ]]
             test "$(gh release view "$TAG" --json isDraft,isPrerelease --jq '.isPrerelease and (.isDraft | not)')" = true
             # Only add files to an older preview with the same inputs and linker.
             for path in Scripts/fetch-core.sh Scripts/build.sh Scripts/package.py Resources/Info.plist; do
@@ -65,7 +66,9 @@ jobs:
 
           Run `atomhop` to open the app again. First launch requires ProxyBridge, macOS network approval and acceptance of the Cloudflare Application Terms.
           NOTES
-            gh release create "$TAG" --verify-tag --prerelease --title "AtomHop $TAG" \
+            release_flags=(--verify-tag)
+            if [[ "$TAG" == *-alpha.* ]]; then release_flags+=(--prerelease); fi
+            gh release create "$TAG" "${release_flags[@]}" --title "AtomHop $TAG" \
               --notes-file notes.md "$core" "$core.sha256"
           fi
           mkdir verified
